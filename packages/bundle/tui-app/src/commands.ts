@@ -20,6 +20,12 @@ export interface CommandHost {
   setPermissionMode(name: string): void
   /** Switch approval policy. */
   setApprovalPolicy(policy: string): void
+  /** Open the model list, or select `id` directly when given. */
+  selectModel(id: string): void
+  /** Open the list of earlier Sessions of this directory. */
+  pickSession(): void
+  /** Start a new Session. */
+  newSession(): void
   /** Names of the configured permission presets. */
   permissionModes(): readonly string[]
 }
@@ -36,6 +42,9 @@ export const COMMANDS: readonly SlashCommand[] = [
   { name: 'help', summary: 'list commands', run: host => host.notice(COMMANDS.map(c => `/${c.name}  ${c.summary}`).join('\n')) },
   { name: 'clear', summary: 'clear the screen (the Session log is kept)', run: host => host.clear() },
   { name: 'session', summary: 'show the Session id for --resume', run: host => host.notice(host.sessionId()) },
+  { name: 'model', summary: 'choose the model: /model [id]', run: (host, args) => { host.selectModel(args.trim()) } },
+  { name: 'resume', summary: 'switch to an earlier Session of this directory', run: host => { host.pickSession() } },
+  { name: 'new', summary: 'start a new Session', run: host => { host.newSession() } },
   { name: 'interrupt', summary: 'stop the running turn', run: host => host.interrupt() },
   {
     name: 'permissions',

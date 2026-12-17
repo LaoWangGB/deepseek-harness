@@ -34,6 +34,14 @@ export interface PendingApproval {
   readonly answer: (allowed: boolean) => void
 }
 
+/** A modal list the user picks one item from. */
+export interface Picker {
+  readonly title: string
+  readonly items: readonly { readonly label: string; readonly detail?: string; readonly value: string }[]
+  /** Called with the chosen value; not called when the picker is dismissed. */
+  readonly onPick: (value: string) => void
+}
+
 /** Immutable snapshot read by the renderer. */
 export interface ControllerState {
   /** Committed rows, oldest first. */
@@ -42,6 +50,9 @@ export interface ControllerState {
   readonly live: { readonly text: string; readonly reasoning: string }
   readonly status: 'idle' | 'running'
   readonly approval: PendingApproval | undefined
+  readonly picker: Picker | undefined
+  /** Increments when the transcript is replaced, so the renderer reprints it. */
+  readonly epoch: number
   /** Input tokens of the latest request, when the provider reported usage. */
   readonly turns: number
 }
@@ -49,7 +60,7 @@ export interface ControllerState {
 /** Store folding Session events and stream frames into {@link ControllerState}. */
 export class Controller {
   private state: ControllerState = {
-    entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, turns: 0,
+    entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, picker: undefined, epoch: 0, turns: 0,
   }
 
   private nextId = 1
@@ -84,7 +95,20 @@ export class Controller {
 
   /** Drop every row, for `/clear`. The Session log is unchanged. */
   clear(): void {
-    this.set({ entries: [], live: { text: '', reasoning: '' } })
+    this.set({ entries: [], live: { text: '', reasoning: '' }, epoch: this.state.epoch + 1 })
+  }
+
+  /** Forget the transcript and per-Session state when the Session changes. */
+  reset(): void {
+    this.set({ entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, turns: 0, epoch: this.state.epoch + 1 })
+  }
+
+  /**
+   * Show or dismiss the modal list.
+   * @param picker - the list, or undefined to close it.
+   */
+  setPicker(picker: Picker | undefined): void {
+    this.set({ picker })
   }
 
   /**

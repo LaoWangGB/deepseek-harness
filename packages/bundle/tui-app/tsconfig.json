@@ -55,6 +55,9 @@
     },
     {
       "path": "../../interaction/user-approval"
+    },
+    {
+      "path": "../../context/file-reference/tsconfig.host.json"
     }
   ]
 }

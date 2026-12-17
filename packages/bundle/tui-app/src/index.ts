@@ -24,10 +24,11 @@ import type {} from '@deepseek-ai/cordis-plugin-loader'
 import type {} from '@deepseek-ai/dsh-cmdline'
 import type {} from '@deepseek-ai/dsh-session-query'
 import type {} from '@deepseek-ai/dsh-permission-presets'
+import { formatFileMention } from '@deepseek-ai/dsh-file-reference'
 import type {} from './startup.ts'
 import { Controller } from './controller.ts'
 import { runSlash, type CommandHost } from './commands.ts'
-import { App } from './ui.ts'
+import { App, type Suggestion } from './ui.ts'
 
 /** Stable Cordis plugin name. */
 export const name = 'tui-runner'
@@ -72,6 +73,11 @@ async function resolveResume(ctx: Context, resume: string | true, cwd: string): 
   return match.header.id
 }
 
+/** Short label for the Session picker. */
+function when(createdAt: number): string {
+  return new Date(createdAt).toLocaleString()
+}
+
 /**
  * Run the interface until the user leaves.
  * @param ctx - plugin context.
@@ -96,72 +102,160 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
   }
 
   const selection = defaultModel.currentSelection()
-  const agentOptions: AgentOptions = { ...selection }
-  const setup = (agentCtx: Context, agent: Agent): void => {
-    if (config.resume !== undefined) agent.model.select({ ...selection })
-    installModelSelection(agentCtx)
-  }
   const fs = ctx.get('fs')
   const cwd = fs === undefined ? process.cwd() : fs.processPath(await fs.resolve('.'))
-  const agent = config.resume === undefined
-    ? (await agents.create({ sessionId: brandString<SessionId>(`session-${randomUUID()}`), meta: { cwd }, agentOptions, setup })).agent
-    : (await agents.resume({ resumeSessionId: await resolveResume(ctx, config.resume, cwd), agentOptions, setup })).agent
-  await agent.whenIdle()
-  if (config.permissionMode !== undefined && permissions !== undefined) permissions.set(agent.session, config.permissionMode)
-  if (config.approvalPolicy !== undefined) setApprovalPolicy(agent.session, config.approvalPolicy)
-
   const controller = new Controller()
-  controller.replay(agent)
-  const stops = [
-    ctx.on('session/event', (session, event) => { if (session === agent.session) controller.applyEvent(event) }),
-    ctx.on('agent/assistant-stream', ({ agent: subject, frame }) => { if (subject === agent) controller.applyFrame(frame) }),
-    // One terminal answerer for this Agent: the keyboard decides.
-    ctx.on('approval/request', (request, next) => {
-      if (request.agent !== agent) return next()
-      return new Promise(resolve => {
-        const settle = (outcome: 'allowed-once' | 'rejected' | 'cancelled'): void => {
-          request.signal?.removeEventListener('abort', onAbort)
-          controller.setApproval(undefined)
-          resolve(outcome)
-        }
-        const onAbort = (): void => { settle('cancelled') }
-        request.signal?.addEventListener('abort', onAbort, { once: true })
-        controller.setApproval({
-          toolName: request.toolName,
-          reason: request.reason,
-          answer: allowed => { settle(allowed ? 'allowed-once' : 'rejected') },
-        })
-      })
-    }),
-  ]
-
+  let current: Agent | undefined
+  let detach: () => void = () => undefined
   let quit: () => void = () => undefined
+
+  /** Open a new Session, or resume `resumeId`, and make it the one the interface shows. */
+  const open = async (resumeId: SessionId | undefined): Promise<Agent> => {
+    const agentOptions: AgentOptions = { ...selection }
+    const setup = (agentCtx: Context, created: Agent): void => {
+      if (resumeId !== undefined) created.model.select({ ...selection })
+      installModelSelection(agentCtx)
+    }
+    const agent = resumeId === undefined
+      ? (await agents.create({ sessionId: brandString<SessionId>(`session-${randomUUID()}`), meta: { cwd }, agentOptions, setup })).agent
+      : (await agents.resume({ resumeSessionId: resumeId, agentOptions, setup })).agent
+    await agent.whenIdle()
+    return agent
+  }
+
+  /** Release the shown Session: stop its turn, flush its log, and drop the listeners. */
+  const close = async (): Promise<void> => {
+    const agent = current
+    if (agent === undefined) return
+    detach()
+    agent.cancel({ kind: 'user' })
+    await agent.whenIdle()
+    await ctx.get('sessions')?.flush(agent.session)
+    current = undefined
+  }
+
+  const attach = (agent: Agent): void => {
+    current = agent
+    controller.reset()
+    controller.replay(agent)
+    const stops = [
+      ctx.on('session/event', (session, event) => { if (session === agent.session) controller.applyEvent(event) }),
+      ctx.on('agent/assistant-stream', ({ agent: subject, frame }) => { if (subject === agent) controller.applyFrame(frame) }),
+      // One terminal answerer for the shown Agent: the keyboard decides.
+      ctx.on('approval/request', (request, next) => {
+        if (request.agent !== agent) return next()
+        return new Promise(resolve => {
+          const settle = (outcome: 'allowed-once' | 'rejected' | 'cancelled'): void => {
+            request.signal?.removeEventListener('abort', onAbort)
+            controller.setApproval(undefined)
+            resolve(outcome)
+          }
+          const onAbort = (): void => { settle('cancelled') }
+          request.signal?.addEventListener('abort', onAbort, { once: true })
+          controller.setApproval({
+            toolName: request.toolName,
+            reason: request.reason,
+            answer: allowed => { settle(allowed ? 'allowed-once' : 'rejected') },
+          })
+        })
+      }),
+    ]
+    detach = () => { for (const stop of stops) stop() }
+  }
+
+  const switchTo = async (resumeId: SessionId | undefined): Promise<void> => {
+    try {
+      if (current?.status !== 'idle' && current !== undefined) throw new Error('wait for the running turn to finish, or interrupt it first')
+      const next = await open(resumeId)
+      await close()
+      attach(next)
+      controller.notice(resumeId === undefined ? `New Session ${next.session.id}` : `Resumed ${next.session.id}`)
+    } catch (error: unknown) {
+      controller.notice(error instanceof Error ? error.message : String(error), 'error')
+    }
+  }
+
+  const first = await open(config.resume === undefined ? undefined : await resolveResume(ctx, config.resume, cwd))
+  if (config.permissionMode !== undefined && permissions !== undefined) permissions.set(first.session, config.permissionMode)
+  if (config.approvalPolicy !== undefined) setApprovalPolicy(first.session, config.approvalPolicy)
+  attach(first)
+
+  const live = (): Agent => {
+    if (current === undefined) throw new Error('no open Session')
+    return current
+  }
+
   const host: CommandHost = {
     notice: (text, level) => { controller.notice(text, level) },
     clear: () => { controller.clear() },
-    interrupt: () => { agent.cancel({ kind: 'user' }) },
+    interrupt: () => { current?.cancel({ kind: 'user' }) },
     exit: () => { quit() },
-    sessionId: () => agent.session.id,
+    sessionId: () => live().session.id,
     setPermissionMode: (mode) => {
       if (permissions === undefined) throw new Error('permission presets are not composed in this profile')
-      permissions.set(agent.session, mode)
+      permissions.set(live().session, mode)
       controller.notice(`permission preset: ${mode}`)
     },
     setApprovalPolicy: (policy) => {
       if (!APPROVAL_POLICIES.includes(policy as ApprovalPolicy)) throw new Error('approvals must be "ask" or "never"')
-      setApprovalPolicy(agent.session, policy as ApprovalPolicy)
+      setApprovalPolicy(live().session, policy as ApprovalPolicy)
       controller.notice(`approval policy: ${policy}`)
     },
     permissionModes: () => permissions?.names ?? [],
+    selectModel: (id) => {
+      const llm = ctx.get('llm')
+      if (llm === undefined) throw new Error('no model catalog is composed in this profile')
+      const provider = live().model.current()?.provider ?? selection.provider
+      const choose = (model: string): void => {
+        live().model.select({ provider, model })
+        controller.notice(`model: ${model}`)
+      }
+      if (id !== '') { choose(id); return }
+      void llm.listModels(provider).then(models => {
+        if (models.length === 0) { controller.notice('The provider advertises no model list; use /model <id>.'); return }
+        controller.setPicker({
+          title: 'Choose a model',
+          items: models.map(m => ({ label: m.name, ...m.description === undefined ? {} : { detail: m.description }, value: m.id })),
+          onPick: choose,
+        })
+      }).catch((error: unknown) => { controller.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+    pickSession: () => {
+      const query = ctx.get('sessionQuery')
+      if (query === undefined) throw new Error('the sessionQuery service is not composed in this profile')
+      void query.listSessions().then(async records => {
+        const here = records.filter(r => r.header.cwd === cwd && r.header.origin !== 'subagent' && r.header.id !== current?.session.id && !r.live)
+          .slice(0, 30)
+        if (here.length === 0) { controller.notice('No earlier Sessions in this directory.'); return }
+        const titles = await query.readTitleSnapshots(here.map(r => r.header.id))
+        const titleOf = new Map(titles.flatMap(t => t.status === 'fulfilled' && t.value.title !== undefined
+          ? [[t.sessionId, t.value.title.title] as const] : []))
+        controller.setPicker({
+          title: 'Resume a Session',
+          items: here.map(r => ({ label: titleOf.get(r.header.id) ?? r.header.id, detail: when(r.header.createdAt), value: r.header.id })),
+          onPick: id => { void switchTo(brandString<SessionId>(id)) },
+        })
+      }).catch((error: unknown) => { controller.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+    newSession: () => { void switchTo(undefined) },
   }
   const submit = (text: string): void => {
     if (text.startsWith('/')) { runSlash(host, text); return }
-    agent.followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }))
+    live().followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }))
+  }
+  const completeFiles = async (query: string, quoted: boolean, signal: AbortSignal): Promise<readonly Suggestion[]> => {
+    const files = ctx.get('fileReferences')
+    if (files === undefined || current === undefined) return []
+    const found = await files.list(current, query, signal)
+    return found.flatMap(candidate => {
+      const insert = formatFileMention(candidate, quoted)
+      return insert === undefined ? [] : [{ label: candidate.kind === 'directory' ? `${candidate.path}/` : candidate.path, insert, finish: candidate.kind === 'file' }]
+    })
   }
 
-  const selected = agent.model.current() ?? selection
   const app = render(createElement(App, {
-    controller, onSubmit: submit, onInterrupt: host.interrupt, model: selected.model, cwd,
+    controller, onSubmit: submit, onInterrupt: host.interrupt, completeFiles,
+    status: () => ({ model: current?.model.current()?.model ?? selection.model, cwd }),
   }), { exitOnCtrlC: false })
   quit = () => { app.unmount() }
   if (config.prompt !== undefined) submit(config.prompt)
@@ -169,11 +263,9 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
   try {
     await app.waitUntilExit()
   } finally {
-    for (const stop of stops) stop()
-    agent.cancel({ kind: 'user' })
-    await agent.whenIdle()
-    await ctx.get('sessions')?.flush(agent.session)
-    process.stdout.write(`\nResume with: dsh --profile tui --resume ${agent.session.id}\n`)
+    const id = current?.session.id
+    await close()
+    if (id !== undefined) process.stdout.write(`\nResume with: dsh --profile tui --resume ${id}\n`)
     exit(0)
   }
 }

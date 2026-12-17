@@ -16,6 +16,10 @@
     - id: tui-startup
       name: '@deepseek-ai/dsh-tui/startup'
 
+    # `@file` completion in the prompt.
+    - id: file-reference-local
+      name: '@deepseek-ai/dsh-file-reference-local'
+
     - id: tui-runner
       name: '@deepseek-ai/dsh-tui'
       inject: [tuiStartup]

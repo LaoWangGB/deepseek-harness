@@ -44,6 +44,24 @@ describe('Controller', () => {
     expect(c.snapshot().entries.map(e => e.kind === 'notice' && e.text)).toEqual(['Interrupted.', 'E: boom'])
   })
 
+  it('bumps the epoch when the transcript is replaced so the renderer reprints', () => {
+    const c = new Controller()
+    c.notice('a')
+    const before = c.snapshot().epoch
+    c.clear()
+    c.reset()
+    expect(c.snapshot().epoch).toBe(before + 2)
+    expect(c.snapshot().entries).toEqual([])
+  })
+
+  it('shows and dismisses a picker', () => {
+    const c = new Controller()
+    c.setPicker({ title: 't', items: [{ label: 'x', value: 'x' }], onPick: () => undefined })
+    expect(c.snapshot().picker?.title).toBe('t')
+    c.setPicker(undefined)
+    expect(c.snapshot().picker).toBeUndefined()
+  })
+
   it('notifies subscribers and stops after disposal', () => {
     const c = new Controller()
     const listener = vi.fn()
@@ -66,6 +84,7 @@ describe('runSlash', () => {
       setPermissionMode: vi.fn(() => { throw new Error('unknown preset "x"') }),
       setApprovalPolicy: vi.fn(),
       permissionModes: () => ['read-only', 'workspace-write'],
+      selectModel: vi.fn(), pickSession: vi.fn(), newSession: vi.fn(),
     }
   }
 
@@ -75,6 +94,16 @@ describe('runSlash', () => {
     runSlash(h, '/quit')
     expect(h.notices).toEqual(['session-1'])
     expect(h.exit).toHaveBeenCalled()
+  })
+
+  it('routes /model, /resume and /new to the host', () => {
+    const h = host()
+    runSlash(h, '/model deepseek-pro')
+    runSlash(h, '/resume')
+    runSlash(h, '/new')
+    expect(h.selectModel).toHaveBeenCalledWith('deepseek-pro')
+    expect(h.pickSession).toHaveBeenCalled()
+    expect(h.newSession).toHaveBeenCalled()
   })
 
   it('lists presets without an argument and reports command failures as notices', () => {
