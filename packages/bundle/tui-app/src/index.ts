@@ -48,6 +48,10 @@ import type {} from '@deepseek-ai/dsh-agent-team'
 import type {} from '@deepseek-ai/dsh-session-stats'
 import type {} from '@deepseek-ai/dsh-session-turn-outline'
 import type {} from '@deepseek-ai/dsh-session-projection'
+import type {} from '@deepseek-ai/dsh-settings'
+import type {} from '@deepseek-ai/dsh-mcp-manager'
+import { runMcp, runSettings } from './settings.ts'
+import { listDirectory, previewFile } from './files.ts'
 import { formatChangeList, formatDiff, formatOutline, isStats, outlineTurns, formatStats, formatTeam, formatTrajectory, type TrajectoryEvent } from './panels.ts'
 import { parseScheduleAdd, titleOf } from './schedule-args.ts'
 import { afterLatestTurn, beforeTurn, rewindPoints } from './fork.ts'
@@ -434,6 +438,18 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
       if (toggle !== undefined) await teams.setEnabled(agent, toggle === 'on')
       if (!teams.isEnabled(agent)) return formatTeam(false, [])
       return formatTeam(true, teams.listTasks(agent))
+    },
+    listFiles: path => listDirectory(cwd, path),
+    openFile: (path, start) => previewFile(cwd, path, start),
+    settings: async (line) => {
+      const settings = ctx.get('settings')
+      if (settings === undefined) throw new Error('settings are not composed in this profile')
+      return runSettings(settings, line)
+    },
+    mcp: async (line) => {
+      const manager = ctx.get('mcpManager')
+      if (manager === undefined) throw new Error('the MCP manager is not composed in this profile')
+      return runMcp(manager, ctx.get('settings'), line)
     },
     stagedImages: () => stagedImages.map(ref => ref.name ?? ref.attachmentId),
     listPlugins: () => {

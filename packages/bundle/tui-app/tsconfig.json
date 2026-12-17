@@ -100,6 +100,12 @@
     },
     {
       "path": "../../session/session-projection"
+    },
+    {
+      "path": "../../settings/settings"
+    },
+    {
+      "path": "../../mcp/mcp-manager"
     }
   ]
 }

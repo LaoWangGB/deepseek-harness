@@ -38,6 +38,11 @@
     - id: session-turn-outline
       name: '@deepseek-ai/dsh-session-turn-outline'
 
+    # MCP servers (`/mcp`): configured through Settings, plus servers that plugins register.
+    - id: mcp-manager
+      name: '@deepseek-ai/dsh-mcp-manager'
+      inject: [credentials]
+
     - id: tui-runner
       name: '@deepseek-ai/dsh-tui'
       inject: [tuiStartup]

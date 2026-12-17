@@ -64,6 +64,14 @@ export interface CommandHost {
   trajectory(turn: number | undefined): readonly string[]
   /** Agent Team board lines; `toggle` switches Team mode first. */
   team(toggle: 'on' | 'off' | undefined): Promise<readonly string[]>
+  /** List a directory (empty path means the working directory). */
+  listFiles(path: string): Promise<readonly string[]>
+  /** Preview a text file from a 1-based line. */
+  openFile(path: string, start: number): Promise<readonly string[]>
+  /** Run the words after `/settings`; resolves to the lines to show. */
+  settings(line: string): Promise<readonly string[]>
+  /** Run the words after `/mcp`; resolves to the lines to show. */
+  mcp(line: string): Promise<readonly string[]>
   /** Names of the staged images. */
   stagedImages(): readonly string[]
   /** One line per plugin the loader reports for this process. */
@@ -217,6 +225,43 @@ export const COMMANDS: readonly SlashCommand[] = [
       const word = args.trim()
       if (word !== '' && word !== 'on' && word !== 'off') throw new Error('usage: /team [on|off]')
       host.team(word === '' ? undefined : word).then((lines) => { host.notice(lines.join('\n')) })
+        .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  {
+    name: 'files',
+    summary: 'list a directory: /files [path]',
+    run: (host, args) => {
+      host.listFiles(args.trim()).then((lines) => { host.notice(lines.join('\n')) })
+        .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  {
+    name: 'open',
+    summary: 'preview a text file: /open <path> [first line]',
+    run: (host, args) => {
+      const words = args.trim().split(/\s+/)
+      const last = words.at(-1) ?? ''
+      const hasLine = words.length > 1 && /^\d+$/.test(last)
+      const path = (hasLine ? words.slice(0, -1) : words).join(' ')
+      if (path === '') throw new Error('usage: /open <path> [first line]')
+      host.openFile(path, hasLine ? Number(last) : 1).then((lines) => { host.notice(lines.join('\n')) })
+        .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  {
+    name: 'settings',
+    summary: 'view or edit plugin settings: /settings [entry] | set <entry> <path> <value> | unset <entry> <path>',
+    run: (host, args) => {
+      host.settings(args).then((lines) => { host.notice(lines.join('\n')) })
+        .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  {
+    name: 'mcp',
+    summary: 'MCP servers: /mcp [add <name> <cmd…|url> | rm|restart|signout <name>]',
+    run: (host, args) => {
+      host.mcp(args).then((lines) => { host.notice(lines.join('\n')) })
         .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
     },
   },
