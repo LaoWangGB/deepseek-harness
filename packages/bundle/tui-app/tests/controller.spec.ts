@@ -7,7 +7,7 @@ import type { SessionEvent } from '@deepseek-ai/dsh-session'
 
 /** Build a minimal event; the fold reads only `type` and `data`. */
 function ev(type: string, data: unknown): SessionEvent {
-  return { type, data, seq: 0 } as unknown as SessionEvent
+  return { type, data, seq: 0 } as never
 }
 
 const text = (value: string): { type: 'text'; text: string }[] => [{ type: 'text', text: value }]
@@ -119,7 +119,7 @@ describe('runSlash', () => {
     const notices: string[] = []
     return {
       notices,
-      notice: t => { notices.push(t) },
+      notice: (t) => { notices.push(t) },
       clear: vi.fn(), interrupt: vi.fn(), exit: vi.fn(),
       sessionId: () => 'session-1',
       setPermissionMode: vi.fn(() => { throw new Error('unknown preset "x"') }),

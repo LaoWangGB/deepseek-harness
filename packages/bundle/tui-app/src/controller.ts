@@ -99,7 +99,10 @@ export class Controller {
   private nextId = 1
   private readonly listeners = new Set<() => void>()
 
-  /** @returns the current immutable snapshot. */
+  /**
+   * Read the current state.
+   * @returns the current immutable snapshot.
+   */
   snapshot = (): ControllerState => this.state
 
   /**

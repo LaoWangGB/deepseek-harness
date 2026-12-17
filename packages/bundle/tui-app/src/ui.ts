@@ -6,7 +6,7 @@
 
 import { createElement as h, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { Box, Static, Text, useApp, useInput } from 'ink'
-import type { Controller, Entry } from './controller.ts'
+import type { Controller, Entry, PendingApproval, PendingQuestion, Picker, SecretPrompt, Todo } from './controller.ts'
 import { accept, applyKey, completionAt, EMPTY, History, insert, moveLine, type Buffer } from './input.ts'
 
 const MAX_TOOL_LINES = 8
@@ -24,13 +24,20 @@ function argPreview(args: string): string {
     const parsed: unknown = JSON.parse(args)
     if (typeof parsed === 'object' && parsed !== null) {
       const first = Object.values(parsed)[0]
-      if (typeof first === 'string') return first.split('\n')[0]!.slice(0, 100)
+      if (typeof first === 'string') return (first.split('\n')[0] ?? '').slice(0, 100)
     }
   } catch (error: unknown) {
     // Streamed arguments may be partial JSON; show them raw.
     void error
   }
   return args.slice(0, 100)
+}
+
+/** The result line of a tool card. */
+function ToolResult({ entry }: { entry: Extract<Entry, { kind: 'tool' }> }): ReactElement {
+  if (entry.result === undefined) return h(Text, { dimColor: true }, '  running…')
+  if (entry.isError === true) return h(Text, { color: 'red' }, `  ⎿ ${clip(entry.result)}`)
+  return h(Text, { dimColor: true }, `  ⎿ ${clip(entry.result)}`)
 }
 
 /** One committed transcript row. */
@@ -45,11 +52,7 @@ function EntryView({ entry }: { entry: Entry }): ReactElement {
     case 'tool':
       return h(Box, { flexDirection: 'column', marginTop: 1 },
         h(Text, { color: 'yellow' }, `⏺ ${entry.name}`, h(Text, { dimColor: true }, `  ${argPreview(entry.args)}`)),
-        entry.result === undefined
-          ? h(Text, { dimColor: true }, '  running…')
-          : entry.isError === true
-            ? h(Text, { color: 'red' }, `  ⎿ ${clip(entry.result)}`)
-            : h(Text, { dimColor: true }, `  ⎿ ${clip(entry.result)}`))
+        h(ToolResult, { entry }))
     case 'notice':
       return h(Text, { color: entry.level === 'error' ? 'red' : 'gray' }, entry.text)
   }
@@ -89,8 +92,13 @@ function PromptView({ buffer, dim }: { buffer: Buffer; dim: boolean }): ReactEle
     h(Text, null, '> ', before, h(Text, { inverse: true }, at === undefined || at === '\n' ? ' ' : at), at === '\n' ? '\n' : '', after))
 }
 
-/** Application root: transcript, live stream, modals, prompt, suggestions, and status line. */
-export function App({ controller, onSubmit, onInterrupt, slashCommands, completeFiles, status }: AppProps): ReactElement {
+/**
+ * Application root: transcript, live stream, modals, prompt, suggestions, and status line.
+ * @param props - controller, submit and interrupt callbacks, and completion sources.
+ * @returns the Ink element tree.
+ */
+export function App(props: AppProps): ReactElement {
+  const { controller, onSubmit, onInterrupt, slashCommands, completeFiles, status } = props
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot)
   const [buffer, setBuffer] = useState<Buffer>(EMPTY)
   const [suggestions, setSuggestions] = useState<readonly Suggestion[]>([])
@@ -118,7 +126,7 @@ export function App({ controller, onSubmit, onInterrupt, slashCommands, complete
     }
     const abort = new AbortController()
     completeFiles(completion.query, completion.quoted, abort.signal)
-      .then(found => { if (!abort.signal.aborted) setSuggestions(found.slice(0, MAX_SUGGESTIONS)) })
+      .then((found) => { if (!abort.signal.aborted) setSuggestions(found.slice(0, MAX_SUGGESTIONS)) })
       .catch(() => { if (!abort.signal.aborted) setSuggestions([]) })
     return () => { abort.abort() }
   }, [completion?.kind, completion?.query, completion?.start])
@@ -157,7 +165,7 @@ export function App({ controller, onSubmit, onInterrupt, slashCommands, complete
         if (key.escape) { setQCustom(undefined); return }
         if (key.return) {
           const text = qCustom.text.trim()
-          if (text !== '') finish({ selected: question.multiSelect ? [...qChecked].map(i => question.options[i]!.label) : [], custom: text })
+          if (text !== '') finish({ selected: question.multiSelect ? [...qChecked].map(i => (question.options[i]?.label ?? '')) : [], custom: text })
           return
         }
         const edited = applyKey(qCustom, char, {
@@ -172,13 +180,13 @@ export function App({ controller, onSubmit, onInterrupt, slashCommands, complete
       if (key.upArrow) { setQIndex(i => Math.max(0, i - 1)); return }
       if (key.downArrow) { setQIndex(i => Math.min(total - 1, i + 1)); return }
       if (char === ' ' && question.multiSelect && qIndex < question.options.length) {
-        setQChecked(prev => { const next = new Set(prev); if (!next.delete(qIndex)) next.add(qIndex); return next })
+        setQChecked((prev) => { const next = new Set(prev); if (!next.delete(qIndex)) next.add(qIndex); return next })
         return
       }
       if (key.return) {
         if (qIndex === question.options.length) { setQCustom(EMPTY); return }
         const picked = question.multiSelect && qChecked.size > 0 ? [...qChecked].sort() : [qIndex]
-        finish({ selected: picked.map(i => question.options[i]!.label) })
+        finish({ selected: picked.map(i => (question.options[i]?.label ?? '')) })
       }
       return
     }
@@ -236,41 +244,117 @@ export function App({ controller, onSubmit, onInterrupt, slashCommands, complete
 
   const live = state.live
   const { model, cwd } = status()
+  const modal = state.approval !== undefined || state.question !== undefined || state.secret !== undefined || state.picker !== undefined
   return h(Box, { flexDirection: 'column' },
     h(Static<Entry>, { key: state.epoch, items: [...state.entries], children: (entry: Entry) => h(EntryView, { key: entry.id, entry }) }),
-    live.reasoning === '' ? null : h(Text, { dimColor: true, italic: true }, clip(live.reasoning, 4)),
-    live.text === '' ? null : h(Box, null, h(Text, { color: 'green' }, '● '), h(Text, null, live.text)),
-    state.todos.length === 0 || state.todos.every(t => t.status === 'completed') ? null : h(Box, { flexDirection: 'column', paddingX: 1 },
-      ...state.todos.map((todo, i) => h(Text, { key: i, dimColor: todo.status !== 'in_progress', bold: todo.status === 'in_progress' },
-        `${todo.status === 'completed' ? '☒' : todo.status === 'in_progress' ? '▣' : '☐'} ${todo.content}`))),
-    state.approval === undefined ? null : h(Box, { borderStyle: 'round', borderColor: 'yellow', flexDirection: 'column', paddingX: 1 },
-      h(Text, { bold: true }, `Allow ${state.approval.toolName}?`),
-      state.approval.reason === undefined ? null : h(Text, null, state.approval.reason),
-      h(Text, { dimColor: true }, '[y] allow once   [n] reject')),
-    state.secret === undefined ? null : h(Box, { borderStyle: 'round', borderColor: 'red', flexDirection: 'column', paddingX: 1 },
-      h(Text, { bold: true }, state.secret.title),
-      h(Text, null, '> ', '*'.repeat(secretText.length), h(Text, { inverse: true }, ' ')),
-      h(Text, { dimColor: true }, 'Enter save   Esc cancel   (input is hidden and never logged)')),
-    state.question === undefined ? null : h(Box, { borderStyle: 'round', borderColor: 'blue', flexDirection: 'column', paddingX: 1 },
-      h(Text, { bold: true }, [state.question.header, state.question.position].filter(Boolean).join('  '), ' ', state.question.question),
-      state.question.detail === undefined ? null : h(Text, { dimColor: true }, state.question.detail),
-      ...state.question.options.map((option, i) => h(Text, { key: option.label, inverse: i === qIndex && qCustom === undefined },
-        `${i === qIndex ? '›' : ' '} ${state.question!.multiSelect ? (qChecked.has(i) ? '[x] ' : '[ ] ') : ''}${option.label}`,
-        option.description === undefined ? '' : `  ${option.description}`)),
-      qCustom === undefined
-        ? h(Text, { key: 'other', inverse: qIndex === state.question.options.length }, `${qIndex === state.question.options.length ? '›' : ' '} Other… (type your own answer)`)
-        : h(Text, { key: 'other-input' }, '  > ', qCustom.text.slice(0, qCustom.cursor), h(Text, { inverse: true }, qCustom.text[qCustom.cursor] ?? ' '), qCustom.text.slice(qCustom.cursor + 1)),
-      h(Text, { dimColor: true }, state.question.multiSelect ? '↑/↓ move   Space toggle   Enter confirm   Esc skip' : '↑/↓ move   Enter select   Esc skip')),
-    state.picker === undefined ? null : h(Box, { borderStyle: 'round', borderColor: 'magenta', flexDirection: 'column', paddingX: 1 },
-      h(Text, { bold: true }, state.picker.title),
-      ...state.picker.items.slice(Math.max(0, pickerIndex - 7), Math.max(0, pickerIndex - 7) + 15).map((item, offset) => {
-        const index = Math.max(0, pickerIndex - 7) + offset
-        return h(Text, { key: item.value, inverse: index === pickerIndex }, `${index === pickerIndex ? '›' : ' '} ${item.label}`,
-          item.detail === undefined ? '' : `  ${item.detail}`)
-      }),
-      h(Text, { dimColor: true }, '↑/↓ move   Enter select   Esc cancel')),
-    state.picker !== undefined || state.approval !== undefined || state.question !== undefined || state.secret !== undefined ? null : h(PromptView, { buffer, dim: state.status === 'running' }),
-    suggestions.length === 0 || state.picker !== undefined ? null : h(Box, { flexDirection: 'column', paddingX: 2 },
-      ...suggestions.map((s, i) => h(Text, { key: s.insert, inverse: i === selected, dimColor: i !== selected }, s.label))),
+    h(LiveView, { text: live.text, reasoning: live.reasoning }),
+    h(TodoView, { todos: state.todos }),
+    h(ApprovalView, { approval: state.approval }),
+    h(SecretView, { secret: state.secret, length: secretText.length }),
+    h(QuestionView, { question: state.question, index: qIndex, checked: qChecked, custom: qCustom }),
+    h(PickerView, { picker: state.picker, index: pickerIndex }),
+    modal ? null : h(PromptView, { buffer, dim: state.status === 'running' }),
+    h(SuggestionsView, { suggestions: state.picker === undefined ? suggestions : [], selected }),
     h(Text, { dimColor: true }, `${state.status === 'running' ? '⠿ working (Esc to interrupt)' : 'ready'}  ·  ${model}  ·  ${cwd}  ·  /help`))
+}
+
+/** In-flight reasoning and answer text that is not yet in the log. */
+function LiveView({ text, reasoning }: { text: string; reasoning: string }): ReactElement | null {
+  if (text === '' && reasoning === '') return null
+  return h(Box, { flexDirection: 'column' },
+    reasoning === '' ? null : h(Text, { dimColor: true, italic: true }, clip(reasoning, 4)),
+    text === '' ? null : h(Box, null, h(Text, { color: 'green' }, '● '), h(Text, null, text)))
+}
+
+/** Glyph for one todo status. */
+function todoGlyph(status: Todo['status']): string {
+  if (status === 'completed') return '☒'
+  if (status === 'in_progress') return '▣'
+  return '☐'
+}
+
+/** The model's todo list while work remains. */
+function TodoView({ todos }: { todos: readonly Todo[] }): ReactElement | null {
+  if (todos.length === 0 || todos.every(t => t.status === 'completed')) return null
+  return h(Box, { flexDirection: 'column', paddingX: 1 },
+    ...todos.map((todo, i) => h(Text, { key: i, dimColor: todo.status !== 'in_progress', bold: todo.status === 'in_progress' },
+      `${todoGlyph(todo.status)} ${todo.content}`)))
+}
+
+/** The pending permission question. */
+function ApprovalView({ approval }: { approval: PendingApproval | undefined }): ReactElement | null {
+  if (approval === undefined) return null
+  return h(Box, { borderStyle: 'round', borderColor: 'yellow', flexDirection: 'column', paddingX: 1 },
+    h(Text, { bold: true }, `Allow ${approval.toolName}?`),
+    approval.reason === undefined ? null : h(Text, null, approval.reason),
+    h(Text, { dimColor: true }, '[y] allow once   [n] reject'))
+}
+
+/** The masked secret prompt. */
+function SecretView({ secret, length }: { secret: SecretPrompt | undefined; length: number }): ReactElement | null {
+  if (secret === undefined) return null
+  return h(Box, { borderStyle: 'round', borderColor: 'red', flexDirection: 'column', paddingX: 1 },
+    h(Text, { bold: true }, secret.title),
+    h(Text, null, '> ', '*'.repeat(length), h(Text, { inverse: true }, ' ')),
+    h(Text, { dimColor: true }, 'Enter save   Esc cancel   (input is hidden and never logged)'))
+}
+
+/** Marker and checkbox text in front of one question option. */
+function optionPrefix(question: PendingQuestion, index: number, selectedIndex: number, checked: ReadonlySet<number>): string {
+  const marker = index === selectedIndex ? '›' : ' '
+  if (!question.multiSelect) return `${marker} `
+  return `${marker} ${checked.has(index) ? '[x]' : '[ ]'} `
+}
+
+/** The "Other" row of a question: a choice, or the free-text editor once chosen. */
+function OtherRow({ selected, custom }: { selected: boolean; custom: Buffer | undefined }): ReactElement {
+  if (custom === undefined) return h(Text, { inverse: selected }, `${selected ? '›' : ' '} Other… (type your own answer)`)
+  return h(Text, null, '  > ', custom.text.slice(0, custom.cursor),
+    h(Text, { inverse: true }, custom.text[custom.cursor] ?? ' '), custom.text.slice(custom.cursor + 1))
+}
+
+/** The model's question with its options and the free-text row. */
+function QuestionView(props: {
+  question: PendingQuestion | undefined
+  index: number
+  checked: ReadonlySet<number>
+  custom: Buffer | undefined
+}): ReactElement | null {
+  const { question, index, checked, custom } = props
+  if (question === undefined) return null
+  const otherIndex = question.options.length
+  const heading = [question.header, question.position].filter(Boolean).join('  ')
+  const otherRow = h(OtherRow, { selected: index === otherIndex, custom })
+  const hint = question.multiSelect
+    ? '↑/↓ move   Space toggle   Enter confirm   Esc skip'
+    : '↑/↓ move   Enter select   Esc skip'
+  return h(Box, { borderStyle: 'round', borderColor: 'blue', flexDirection: 'column', paddingX: 1 },
+    h(Text, { bold: true }, heading, ' ', question.question),
+    question.detail === undefined ? null : h(Text, { dimColor: true }, question.detail),
+    ...question.options.map((option, i) => h(Text, { key: option.label, inverse: i === index && custom === undefined },
+      `${optionPrefix(question, i, index, checked)}${option.label}`,
+      option.description === undefined ? '' : `  ${option.description}`)),
+    otherRow,
+    h(Text, { dimColor: true }, hint))
+}
+
+/** A modal list. */
+function PickerView({ picker, index }: { picker: Picker | undefined; index: number }): ReactElement | null {
+  if (picker === undefined) return null
+  const first = Math.max(0, index - 7)
+  return h(Box, { borderStyle: 'round', borderColor: 'magenta', flexDirection: 'column', paddingX: 1 },
+    h(Text, { bold: true }, picker.title),
+    ...picker.items.slice(first, first + 15).map((item, offset) => {
+      const at = first + offset
+      return h(Text, { key: item.value, inverse: at === index }, `${at === index ? '›' : ' '} ${item.label}`,
+        item.detail === undefined ? '' : `  ${item.detail}`)
+    }),
+    h(Text, { dimColor: true }, '↑/↓ move   Enter select   Esc cancel'))
+}
+
+/** Completion candidates under the prompt. */
+function SuggestionsView({ suggestions, selected }: { suggestions: readonly Suggestion[]; selected: number }): ReactElement | null {
+  if (suggestions.length === 0) return null
+  return h(Box, { flexDirection: 'column', paddingX: 2 },
+    ...suggestions.map((s, i) => h(Text, { key: s.insert, inverse: i === selected, dimColor: i !== selected }, s.label)))
 }

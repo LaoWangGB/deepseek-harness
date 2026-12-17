@@ -15,6 +15,7 @@ kind: "package-reference"
 
 - [使用本包](#use-this-package)
 - [了解实现](#understand-the-implementation)
+- [模型体验](#model-experience)
 - [已知限制与延后工作](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
 
@@ -24,11 +25,11 @@ kind: "package-reference"
 ## 使用本包
 
 ```sh
-export DEEPSEEK_API_KEY=...            # 或在应用内运行 /login
-dsh --profile tui                      # 新会话
-dsh --profile tui "解释这个仓库"         # 新会话并带首条提示词
-dsh --profile tui --resume             # 本目录最近一次会话
-dsh --profile tui --resume <id>        # 指定会话
+export DEEPSEEK_API_KEY=...            # or run /login inside the app
+dsh --profile tui                      # new Session
+dsh --profile tui "explain this repo"  # new Session with a first prompt
+dsh --profile tui --resume             # newest Session recorded in this directory
+dsh --profile tui --resume <id>        # an exact Session
 dsh --profile tui --permission-mode workspace-write --approval-policy ask
 ```
 
@@ -91,14 +92,24 @@ dsh --profile tui --permission-mode workspace-write --approval-policy ask
 
 -----
 
-<a id="known-limitations-and-deferred-work"></a>
+<a id="model-experience"></a>
+## 模型体验
+
+无，因为运行器把每条提示词作为普通用户消息提交，其余提示词段落和工具由组合进来的 base 行与 `tool-ask-user` 负责。
+
+#### KV Cache 影响
+
+运行器不会向请求前缀添加内容。挂载 `tool-ask-user` 会在会话开始时加入它的 schema，因此会话期间不会改变前缀；`/model` 和 `/effort` 会像 Web 应用一样开启新的请求序列。
+
 ## 已知限制与延后工作
+
+<a id="known-limitations-and-deferred-work"></a>
 
 - 暂不支持：插件管理（请用 `dsh plugin`）、图片附件、每周/cron 形式的定时、设置页、远程执行主机，以及其他仅 Web 提供的面板。
 - 仅当提供方公布模型目录时，`/model` 才会列出模型；否则使用 `/model <id>`。
 - 本包还没有 locale 文件，文本只有英文。
 
 <a id="dev-note"></a>
-## 开发备注
+### 开发备注
 
 无。

@@ -86,6 +86,17 @@ async function resolveResume(ctx: Context, resume: string | true, cwd: string): 
   return match.header.id
 }
 
+/**
+ * Build one answer item for a question reply.
+ * @param id - question id.
+ * @param reply - the user's choice, or undefined when skipped.
+ * @returns the answer recorded for the model.
+ */
+function answerItem(id: string, reply: { selected: string[]; custom?: string } | undefined): AskUserQuestionAnswerItem {
+  if (reply === undefined) return { id, selected: [], custom: 'The user skipped this question.' }
+  return { id, selected: reply.selected, ...reply.custom === undefined ? {} : { custom: reply.custom } }
+}
+
 /** Credential reference the DeepSeek provider reads its API key from. */
 const API_KEY_REF = 'DEEPSEEK_API_KEY'
 
@@ -160,7 +171,7 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
       // One terminal answerer for the shown Agent: the keyboard decides.
       ctx.on('approval/request', (request, next) => {
         if (request.agent !== agent) return next()
-        return new Promise(resolve => {
+        return new Promise((resolve) => {
           const settle = (outcome: 'allowed-once' | 'rejected' | 'cancelled'): void => {
             request.signal?.removeEventListener('abort', onAbort)
             controller.setApproval(undefined)
@@ -171,7 +182,7 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
           controller.setApproval({
             toolName: request.toolName,
             reason: request.reason,
-            answer: allowed => { settle(allowed ? 'allowed-once' : 'rejected') },
+            answer: (allowed) => { settle(allowed ? 'allowed-once' : 'rejected') },
           })
         })
       }),
@@ -189,16 +200,14 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
               header: item.header, question: item.question, detail: item.detail,
               options: item.options ?? [], multiSelect: item.multiSelect === true,
               position: request.questions.length > 1 ? `${index + 1}/${request.questions.length}` : undefined,
-              answer: value => {
+              answer: (value) => {
                 request.signal?.removeEventListener('abort', onAbort)
                 controller.setQuestion(undefined)
                 resolve(value)
               },
             })
           })
-          answers.push(reply === undefined
-            ? { id: item.id, selected: [], custom: 'The user skipped this question.' }
-            : { id: item.id, selected: reply.selected, ...reply.custom === undefined ? {} : { custom: reply.custom } })
+          answers.push(answerItem(item.id, reply))
         }
       } finally {
         controller.setQuestion(undefined)
@@ -294,7 +303,7 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
         controller.notice(`model: ${model}`)
       }
       if (id !== '') { choose(id); return }
-      void llm.listModels(provider).then(models => {
+      void llm.listModels(provider).then((models) => {
         if (models.length === 0) { controller.notice('The provider advertises no model list; use /model <id>.'); return }
         controller.setPicker({
           title: 'Choose a model',
@@ -313,7 +322,7 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
         controller.notice(`reasoning effort: ${effort}`)
       }
       if (id !== '') { apply(id); return }
-      void llm.resolveModelInfo(chosen.provider, chosen.model).then(info => {
+      void llm.resolveModelInfo(chosen.provider, chosen.model).then((info) => {
         const efforts = info.reasoning?.efforts ?? []
         if (efforts.length === 0) { controller.notice(`${chosen.model} has no selectable reasoning effort.`); return }
         controller.setPicker({
@@ -334,7 +343,7 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
       const subagents = ctx.get('subagents')
       if (subagents === undefined) throw new Error('subagents are not composed in this profile')
       const rows = await subagents.listDescendants(live().session.id)
-      return rows.map(row => {
+      return rows.map((row) => {
         if (row.kind === 'diagnostic') return `${row.id}  unreadable`
         const name = 'name' in row ? row.name : undefined
         return `${'  '.repeat(row.depth - 1)}${name ?? row.label ?? row.id}  ${row.activity}  ${row.id}`
@@ -356,7 +365,7 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
       if (credentials === undefined) throw new Error('credentials are not composed in this profile')
       controller.setSecret({
         title: 'DeepSeek API key',
-        onSubmit: value => {
+        onSubmit: (value) => {
           credentials.set(credentialRef(API_KEY_REF), value)
             .then(() => { controller.notice('API key saved.') })
             .catch((error: unknown) => { controller.notice(error instanceof Error ? error.message : String(error), 'error') })
@@ -367,9 +376,9 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
       const credentials = ctx.get('credentials')
       if (credentials === undefined) throw new Error('credentials are not composed in this profile')
       const info = await credentials.describe(credentialRef(API_KEY_REF))
-      return info.configured
-        ? `API key set (${info.source ?? 'unknown source'}${info.masked === undefined ? '' : `, ${info.masked}`})`
-        : 'No API key. Run /login or set DEEPSEEK_API_KEY.'
+      if (!info.configured) return 'No API key. Run /login or set DEEPSEEK_API_KEY.'
+      const detail = [info.source ?? 'unknown source', info.masked].filter(part => part !== undefined).join(', ')
+      return `API key set (${detail})`
     },
     logout: async () => {
       const credentials = ctx.get('credentials')
@@ -400,7 +409,8 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
         ? { id: taskId, action: 'delete' }
         : { id: taskId, action: 'update', patch: { active: action === 'resume' } }, live().session.id)
       if ('code' in edited) return `${id}: ${edited.code}`
-      return action === 'rm' ? `Deleted ${id}` : `${action === 'pause' ? 'Paused' : 'Resumed'} ${id}`
+      if (action === 'rm') return `Deleted ${id}`
+      return `${action === 'pause' ? 'Paused' : 'Resumed'} ${id}`
     },
     fork: () => {
       void forkInto(stored => ({ boundary: afterLatestTurn(stored), missing: 'Nothing to fork yet: no turn has finished.' }))
@@ -417,8 +427,8 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
         if (points.length === 0) { controller.notice('No earlier prompts to rewind to.'); return }
         controller.setPicker({
           title: 'Rewind to before which prompt?',
-          items: points.map(p => ({ label: p.text.split('\n')[0]!.slice(0, 80), value: String(p.startSeq) })).reverse(),
-          onPick: value => {
+          items: points.map(p => ({ label: (p.text.split('\n')[0] ?? '').slice(0, 80), value: String(p.startSeq) })).reverse(),
+          onPick: (value) => {
             const point = points.find(p => String(p.startSeq) === value)
             if (point === undefined) return
             void forkInto(() => ({ boundary: beforeTurn(point.startSeq), draft: point.text, missing: 'Cannot rewind before the first turn.' }))
@@ -429,7 +439,7 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
     pickSession: () => {
       const query = ctx.get('sessionQuery')
       if (query === undefined) throw new Error('the sessionQuery service is not composed in this profile')
-      void query.listSessions().then(async records => {
+      void query.listSessions().then(async (records) => {
         const here = records.filter(r => r.header.cwd === cwd && r.header.origin !== 'subagent' && r.header.id !== current?.session.id && !r.live)
           .slice(0, 30)
         if (here.length === 0) { controller.notice('No earlier Sessions in this directory.'); return }
@@ -439,7 +449,7 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
         controller.setPicker({
           title: 'Resume a Session',
           items: here.map(r => ({ label: titleOf.get(r.header.id) ?? r.header.id, detail: when(r.header.createdAt), value: r.header.id })),
-          onPick: id => { void switchTo(brandString<SessionId>(id)) },
+          onPick: (id) => { void switchTo(brandString<SessionId>(id)) },
         })
       }).catch((error: unknown) => { controller.notice(error instanceof Error ? error.message : String(error), 'error') })
     },
@@ -464,7 +474,7 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
   const submit = (text: string): void => {
     if (text.startsWith('/')) {
       if (runSlash(host, text)) return
-      runPluginCommand(text).then(handled => {
+      runPluginCommand(text).then((handled) => {
         if (!handled) controller.notice(`Unknown command ${text.split(/\s+/)[0]}. Type /help.`, 'error')
       }).catch((error: unknown) => { controller.notice(error instanceof Error ? error.message : String(error), 'error') })
       return
@@ -475,9 +485,11 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
     const files = ctx.get('fileReferences')
     if (files === undefined || current === undefined) return []
     const found = await files.list(current, query, signal)
-    return found.flatMap(candidate => {
+    return found.flatMap((candidate) => {
       const insert = formatFileMention(candidate, quoted)
-      return insert === undefined ? [] : [{ label: candidate.kind === 'directory' ? `${candidate.path}/` : candidate.path, insert, finish: candidate.kind === 'file' }]
+      if (insert === undefined) return []
+      const isDirectory = candidate.kind === 'directory'
+      return [{ label: isDirectory ? `${candidate.path}/` : candidate.path, insert, finish: !isDirectory }]
     })
   }
 

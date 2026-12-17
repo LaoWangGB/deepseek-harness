@@ -5,7 +5,7 @@ import { SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session'
 import { afterLatestTurn, beforeTurn, rewindPoints } from '../src/fork.ts'
 
 /** Build a stored event; the cuts read only `type`, `seq`, and message data. */
-const ev = (seq: number, type: string, data: unknown = {}): SessionEvent => ({ seq, type, data }) as unknown as SessionEvent
+const ev = (seq: number, type: string, data: unknown = {}): SessionEvent => ({ seq, type, data }) as never
 const user = (seq: number, text: string, kind = 'user'): SessionEvent =>
   ev(seq, 'user/message', { content: [{ type: 'text', text }], source: { kind } })
 

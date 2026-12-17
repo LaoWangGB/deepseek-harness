@@ -50,8 +50,8 @@ function lineEnd(text: string, at: number): number {
 /** Offset of the start of the word before `at`. */
 function wordStart(text: string, at: number): number {
   let i = at
-  while (i > 0 && /\s/.test(text[i - 1]!)) i -= 1
-  while (i > 0 && !/\s/.test(text[i - 1]!)) i -= 1
+  while (i > 0 && /\s/.test(text.charAt(i - 1))) i -= 1
+  while (i > 0 && !/\s/.test(text.charAt(i - 1))) i -= 1
   return i
 }
 
@@ -126,14 +126,14 @@ export type Completion =
 export function completionAt(b: Buffer): Completion | undefined {
   const before = b.text.slice(0, b.cursor)
   const slash = /^\/(\S*)$/.exec(before)
-  if (slash !== null) return { kind: 'slash', query: slash[1]!, start: 0, end: b.cursor }
+  if (slash !== null) return { kind: 'slash', query: slash[1] ?? '', start: 0, end: b.cursor }
   const quoted = /(?:^|\s)(@"([^"]*))$/.exec(before)
   if (quoted !== null) {
-    return { kind: 'file', query: quoted[2]!, quoted: true, start: b.cursor - quoted[1]!.length, end: b.cursor }
+    return { kind: 'file', query: quoted[2] ?? '', quoted: true, start: b.cursor - (quoted[1] ?? '').length, end: b.cursor }
   }
   const plain = /(?:^|\s)(@(\S*))$/.exec(before)
   if (plain !== null) {
-    return { kind: 'file', query: plain[2]!, quoted: false, start: b.cursor - plain[1]!.length, end: b.cursor }
+    return { kind: 'file', query: plain[2] ?? '', quoted: false, start: b.cursor - (plain[1] ?? '').length, end: b.cursor }
   }
   return undefined
 }
@@ -159,7 +159,10 @@ export class History {
   private index = -1
   private draft = ''
 
-  /** Record a submitted line; consecutive duplicates collapse. */
+  /**
+   * Record a submitted line; consecutive duplicates collapse.
+   * @param line - the submitted prompt.
+   */
   push(line: string): void {
     if (this.entries.at(-1) !== line) this.entries.push(line)
     this.index = -1
@@ -177,7 +180,10 @@ export class History {
     return this.entries[this.index]
   }
 
-  /** @returns the next newer entry or the draft; undefined when not browsing. */
+  /**
+   * Step to a newer entry.
+   * @returns the next newer entry or the draft; undefined when not browsing.
+   */
   newer(): string | undefined {
     if (this.index === -1) return undefined
     this.index += 1

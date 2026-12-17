@@ -15,6 +15,7 @@ English | [中文](README.zh.md)
 
 - [Use this package](#use-this-package)
 - [Understand the implementation](#understand-the-implementation)
+- [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
 
@@ -91,14 +92,24 @@ The transcript is derived from the Session log, so a resumed Session shows the s
 
 -----
 
-<a id="known-limitations-and-deferred-work"></a>
+<a id="model-experience"></a>
+## Model Experience
+
+None, as the runner submits each prompt as an ordinary user message and the composed base rows and `tool-ask-user` own every prompt section and tool.
+
+#### KV Cache effect
+
+The runner adds nothing to the request prefix. Mounting `tool-ask-user` adds its schema when the Session starts, so it does not change the prefix during a Session; `/model` and `/effort` start a new request series, as in the Web app.
+
 ## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
 
 - Not available: plugin management (use `dsh plugin`), image attachments, weekly/cron schedule timing, settings pages, remote execution hosts, and the other Web-only panels.
 - `/model` lists models only when the provider advertises a catalog; otherwise use `/model <id>`.
 - The package has no locale files yet; its text is English only.
 
 <a id="dev-note"></a>
-## Dev Note
+### Dev Note
 
 None.
