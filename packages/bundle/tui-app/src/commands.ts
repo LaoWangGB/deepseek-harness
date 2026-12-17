@@ -34,6 +34,12 @@ export interface CommandHost {
   renameSession(title: string): void
   /** Write the visible transcript as Markdown; returns the file written. */
   exportTranscript(path: string): Promise<string>
+  /** Prompt for the API key with hidden input and store it. */
+  login(): void
+  /** Report whether an API key is configured and where it comes from. */
+  loginStatus(): Promise<string>
+  /** Remove the stored API key. */
+  logout(): Promise<string>
   /** Open the list of earlier Sessions of this directory. */
   pickSession(): void
   /** Start a new Session. */
@@ -94,6 +100,23 @@ export const COMMANDS: readonly SlashCommand[] = [
     summary: 'save the transcript as Markdown: /export [file]',
     run: (host, args) => {
       void host.exportTranscript(args.trim()).then(file => { host.notice(`Saved ${file}`) })
+        .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  {
+    name: 'login',
+    summary: 'store the DeepSeek API key (hidden input); /login status shows its state',
+    run: (host, args) => {
+      if (args.trim() !== 'status') { host.login(); return }
+      void host.loginStatus().then(text => { host.notice(text) })
+        .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  {
+    name: 'logout',
+    summary: 'remove the stored DeepSeek API key',
+    run: host => {
+      void host.logout().then(text => { host.notice(text) })
         .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
     },
   },

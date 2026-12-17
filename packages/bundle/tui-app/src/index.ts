@@ -30,6 +30,7 @@ import type {} from '@deepseek-ai/dsh-cmdline'
 import type {} from '@deepseek-ai/dsh-session-query'
 import type {} from '@deepseek-ai/dsh-permission-presets'
 import type {} from '@deepseek-ai/dsh-commands'
+import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-subagent'
 import type {} from '@deepseek-ai/dsh-session-title'
 import type { AskUserQuestionAnswerItem } from '@deepseek-ai/dsh-user-questions'
@@ -81,6 +82,9 @@ async function resolveResume(ctx: Context, resume: string | true, cwd: string): 
   if (match === undefined) throw new Error(`no previous Session was recorded in ${cwd}`)
   return match.header.id
 }
+
+/** Credential reference the DeepSeek provider reads its API key from. */
+const API_KEY_REF = 'DEEPSEEK_API_KEY'
 
 /** Short label for the Session picker. */
 function when(createdAt: number): string {
@@ -305,6 +309,32 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
       const file = resolve(cwd, path === '' ? `${live().session.id}.md` : path)
       await writeFile(file, controller.toMarkdown(), { flag: 'wx' })
       return file
+    },
+    login: () => {
+      const credentials = ctx.get('credentials')
+      if (credentials === undefined) throw new Error('credentials are not composed in this profile')
+      controller.setSecret({
+        title: 'DeepSeek API key',
+        onSubmit: value => {
+          credentials.set(credentialRef(API_KEY_REF), value)
+            .then(() => { controller.notice('API key saved.') })
+            .catch((error: unknown) => { controller.notice(error instanceof Error ? error.message : String(error), 'error') })
+        },
+      })
+    },
+    loginStatus: async () => {
+      const credentials = ctx.get('credentials')
+      if (credentials === undefined) throw new Error('credentials are not composed in this profile')
+      const info = await credentials.describe(credentialRef(API_KEY_REF))
+      return info.configured
+        ? `API key set (${info.source ?? 'unknown source'}${info.masked === undefined ? '' : `, ${info.masked}`})`
+        : 'No API key. Run /login or set DEEPSEEK_API_KEY.'
+    },
+    logout: async () => {
+      const credentials = ctx.get('credentials')
+      if (credentials === undefined) throw new Error('credentials are not composed in this profile')
+      await credentials.unset(credentialRef(API_KEY_REF))
+      return 'Stored API key removed.'
     },
     pickSession: () => {
       const query = ctx.get('sessionQuery')

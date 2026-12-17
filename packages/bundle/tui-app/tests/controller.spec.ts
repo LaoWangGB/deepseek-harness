@@ -78,6 +78,15 @@ describe('Controller', () => {
     expect(c.snapshot().entries).toEqual([])
   })
 
+  it('shows and clears the secret prompt', () => {
+    const c = new Controller()
+    c.setSecret({ title: 'key', onSubmit: () => undefined })
+    expect(c.snapshot().secret?.title).toBe('key')
+    c.reset()
+    c.setSecret(undefined)
+    expect(c.snapshot().secret).toBeUndefined()
+  })
+
   it('shows and dismisses a picker', () => {
     const c = new Controller()
     c.setPicker({ title: 't', items: [{ label: 'x', value: 'x' }], onPick: () => undefined })
@@ -108,7 +117,7 @@ describe('runSlash', () => {
       setPermissionMode: vi.fn(() => { throw new Error('unknown preset "x"') }),
       setApprovalPolicy: vi.fn(),
       permissionModes: () => ['read-only', 'workspace-write'],
-      listAgents: async () => ['a  running  s1'], renameSession: vi.fn(), exportTranscript: async () => '/tmp/x.md', selectEffort: vi.fn(), listJobs: () => [], killJob: vi.fn(), remoteCommands: () => [{ name: 'goal', summary: 'set a goal' }], selectModel: vi.fn(), pickSession: vi.fn(), newSession: vi.fn(),
+      login: vi.fn(), loginStatus: async () => 'API key set (store)', logout: async () => 'Stored API key removed.', listAgents: async () => ['a  running  s1'], renameSession: vi.fn(), exportTranscript: async () => '/tmp/x.md', selectEffort: vi.fn(), listJobs: () => [], killJob: vi.fn(), remoteCommands: () => [{ name: 'goal', summary: 'set a goal' }], selectModel: vi.fn(), pickSession: vi.fn(), newSession: vi.fn(),
     }
   }
 
@@ -139,6 +148,16 @@ describe('runSlash', () => {
     await new Promise(done => setTimeout(done, 0))
     expect(h.renameSession).toHaveBeenCalledWith('Fix the build')
     expect(h.notices).toEqual(['usage: /rename <title>', 'a  running  s1', 'Saved /tmp/x.md'])
+  })
+
+  it('opens the hidden key prompt and reports login status', async () => {
+    const h = host()
+    runSlash(h, '/login')
+    runSlash(h, '/login status')
+    runSlash(h, '/logout')
+    await new Promise(done => setTimeout(done, 0))
+    expect(h.login).toHaveBeenCalledTimes(1)
+    expect(h.notices).toEqual(['API key set (store)', 'Stored API key removed.'])
   })
 
   it('lists plugin commands in /help', () => {

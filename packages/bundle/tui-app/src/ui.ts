@@ -98,6 +98,7 @@ export function App({ controller, onSubmit, onInterrupt, slashCommands, complete
   const [pickerIndex, setPickerIndex] = useState(0)
   const [qIndex, setQIndex] = useState(0)
   const [qChecked, setQChecked] = useState<ReadonlySet<number>>(new Set())
+  const [secretText, setSecretText] = useState('')
   const [qCustom, setQCustom] = useState<Buffer | undefined>(undefined)
   const history = useRef(new History()).current
   const { exit } = useApp()
@@ -129,6 +130,16 @@ export function App({ controller, onSubmit, onInterrupt, slashCommands, complete
     if (approval !== undefined) {
       if (char === 'y' || char === 'Y' || key.return) approval.answer(true)
       else if (char === 'n' || char === 'N' || key.escape) approval.answer(false)
+      return
+    }
+    const secret = state.secret
+    if (secret !== undefined) {
+      if (key.escape || (key.ctrl && char === 'c')) { setSecretText(''); controller.setSecret(undefined) }
+      else if (key.return) {
+        const value = secretText.trim()
+        if (value !== '') { setSecretText(''); controller.setSecret(undefined); secret.onSubmit(value) }
+      } else if (key.backspace || key.delete) setSecretText(v => v.slice(0, -1))
+      else if (char !== '' && !key.ctrl && !key.meta) setSecretText(v => v + char.replace(/[\r\n]/g, ''))
       return
     }
     const question = state.question
@@ -232,6 +243,10 @@ export function App({ controller, onSubmit, onInterrupt, slashCommands, complete
       h(Text, { bold: true }, `Allow ${state.approval.toolName}?`),
       state.approval.reason === undefined ? null : h(Text, null, state.approval.reason),
       h(Text, { dimColor: true }, '[y] allow once   [n] reject')),
+    state.secret === undefined ? null : h(Box, { borderStyle: 'round', borderColor: 'red', flexDirection: 'column', paddingX: 1 },
+      h(Text, { bold: true }, state.secret.title),
+      h(Text, null, '> ', '*'.repeat(secretText.length), h(Text, { inverse: true }, ' ')),
+      h(Text, { dimColor: true }, 'Enter save   Esc cancel   (input is hidden and never logged)')),
     state.question === undefined ? null : h(Box, { borderStyle: 'round', borderColor: 'blue', flexDirection: 'column', paddingX: 1 },
       h(Text, { bold: true }, [state.question.header, state.question.position].filter(Boolean).join('  '), ' ', state.question.question),
       state.question.detail === undefined ? null : h(Text, { dimColor: true }, state.question.detail),
@@ -250,7 +265,7 @@ export function App({ controller, onSubmit, onInterrupt, slashCommands, complete
           item.detail === undefined ? '' : `  ${item.detail}`)
       }),
       h(Text, { dimColor: true }, '↑/↓ move   Enter select   Esc cancel')),
-    state.picker !== undefined || state.approval !== undefined || state.question !== undefined ? null : h(PromptView, { buffer, dim: state.status === 'running' }),
+    state.picker !== undefined || state.approval !== undefined || state.question !== undefined || state.secret !== undefined ? null : h(PromptView, { buffer, dim: state.status === 'running' }),
     suggestions.length === 0 || state.picker !== undefined ? null : h(Box, { flexDirection: 'column', paddingX: 2 },
       ...suggestions.map((s, i) => h(Text, { key: s.insert, inverse: i === selected, dimColor: i !== selected }, s.label))),
     h(Text, { dimColor: true }, `${state.status === 'running' ? '⠿ working (Esc to interrupt)' : 'ready'}  ·  ${model}  ·  ${cwd}  ·  /help`))
