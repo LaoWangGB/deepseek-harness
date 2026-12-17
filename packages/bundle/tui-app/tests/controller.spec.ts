@@ -114,6 +114,16 @@ describe('Controller', () => {
   })
 })
 
+describe('Controller scheduled prompts', () => {
+  it('shows scheduled prompts with a marker and still hides other injected context', () => {
+    const c = new Controller()
+    c.applyEvent(ev('user/message', { content: text('<system-reminder>x</system-reminder>'), source: { kind: 'system-reminder' } }))
+    c.applyEvent(ev('user/message', { content: text('check CI'), source: { kind: 'schedule' } }))
+    expect(c.snapshot().entries).toHaveLength(1)
+    expect(c.snapshot().entries[0]).toMatchObject({ kind: 'user', text: '[scheduled]\ncheck CI' })
+  })
+})
+
 describe('Controller pending tool calls', () => {
   it('keeps a call outside the transcript until its result arrives', () => {
     const c = new Controller()

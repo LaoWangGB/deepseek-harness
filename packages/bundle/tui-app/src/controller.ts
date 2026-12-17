@@ -210,9 +210,12 @@ export class Controller {
     switch (event.type) {
       case 'user/message': {
         // Injected context (skills, runtime facts) is model-visible but not conversation the user typed.
-        if (event.data.source.kind !== 'user') return
+        // Scheduled prompts come from the Schedule plugin, whose source kind is not part of this package's types.
+        const sourceKind: string = event.data.source.kind
+        if (sourceKind !== 'user' && sourceKind !== 'schedule') return
         const images = event.data.content.flatMap(block => (block.type === 'image' ? [`[image: ${block.attachment.name ?? 'image'}]`] : []))
-        const text = [...images, extractTextContent(event.data.content)].filter(part => part !== '').join('\n')
+        const label = sourceKind === 'schedule' ? ['[scheduled]'] : []
+        const text = [...label, ...images, extractTextContent(event.data.content)].filter(part => part !== '').join('\n')
         if (text !== '') this.set({ entries: [...entries, { kind: 'user', id: this.nextId++, text }] })
         return
       }

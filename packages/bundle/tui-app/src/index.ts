@@ -256,6 +256,8 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
     const stops: (() => void)[] = [
       ctx.on('session/event', (session, event) => { if (session === agent.session) controller.applyEvent(event) }),
       ctx.on('agent/assistant-stream', ({ agent: subject, frame }) => { if (subject === agent) controller.applyFrame(frame) }),
+      // Due scheduled prompts of this Session are delivered to the Agent shown here.
+      ctx.on('schedule/resolve-agent', (sessionId, next) => (sessionId === agent.session.id ? Promise.resolve(agent) : next())),
       // One terminal answerer for the shown Agent: the keyboard decides.
       ctx.on('approval/request', (request, next) => {
         if (request.agent !== agent) return next()
