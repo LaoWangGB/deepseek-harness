@@ -103,6 +103,10 @@ export function App({ controller, onSubmit, onInterrupt, slashCommands, complete
   const history = useRef(new History()).current
   const { exit } = useApp()
 
+  useEffect(() => {
+    if (state.draft !== undefined) setBuffer({ text: state.draft.text, cursor: state.draft.text.length })
+  }, [state.draft?.nonce])
+
   const completion = useMemo(() => completionAt(buffer), [buffer])
   useEffect(() => {
     setSelected(0)

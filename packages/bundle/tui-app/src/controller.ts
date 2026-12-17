@@ -80,6 +80,8 @@ export interface ControllerState {
   readonly picker: Picker | undefined
   readonly question: PendingQuestion | undefined
   readonly secret: SecretPrompt | undefined
+  /** Text to place in the prompt box once; `nonce` distinguishes repeated identical drafts. */
+  readonly draft: { readonly text: string; readonly nonce: number } | undefined
   /** Latest todo list written by the model; empty when none. */
   readonly todos: readonly Todo[]
   /** Increments when the transcript is replaced, so the renderer reprints it. */
@@ -91,7 +93,7 @@ export interface ControllerState {
 /** Store folding Session events and stream frames into {@link ControllerState}. */
 export class Controller {
   private state: ControllerState = {
-    entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, picker: undefined, question: undefined, secret: undefined, todos: [], epoch: 0, turns: 0,
+    entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, picker: undefined, question: undefined, secret: undefined, draft: undefined, todos: [], epoch: 0, turns: 0,
   }
 
   private nextId = 1
@@ -132,6 +134,14 @@ export class Controller {
   /** Forget the transcript and per-Session state when the Session changes. */
   reset(): void {
     this.set({ entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, question: undefined, secret: undefined, todos: [], turns: 0, epoch: this.state.epoch + 1 })
+  }
+
+  /**
+   * Put text in the prompt box, replacing what is typed.
+   * @param text - the draft prompt.
+   */
+  setDraft(text: string): void {
+    this.set({ draft: { text, nonce: (this.state.draft?.nonce ?? 0) + 1 } })
   }
 
   /**

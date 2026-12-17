@@ -87,6 +87,14 @@ describe('Controller', () => {
     expect(c.snapshot().secret).toBeUndefined()
   })
 
+  it('sets a draft with a fresh nonce each time', () => {
+    const c = new Controller()
+    c.setDraft('again')
+    const first = c.snapshot().draft!.nonce
+    c.setDraft('again')
+    expect(c.snapshot().draft).toEqual({ text: 'again', nonce: first + 1 })
+  })
+
   it('shows and dismisses a picker', () => {
     const c = new Controller()
     c.setPicker({ title: 't', items: [{ label: 'x', value: 'x' }], onPick: () => undefined })
@@ -117,7 +125,7 @@ describe('runSlash', () => {
       setPermissionMode: vi.fn(() => { throw new Error('unknown preset "x"') }),
       setApprovalPolicy: vi.fn(),
       permissionModes: () => ['read-only', 'workspace-write'],
-      scheduleList: async () => ['t1  active  Daily  next soon'], scheduleAdd: async () => 'Scheduled t1', scheduleChange: async (a, id) => `${a} ${id}`, login: vi.fn(), loginStatus: async () => 'API key set (store)', logout: async () => 'Stored API key removed.', listAgents: async () => ['a  running  s1'], renameSession: vi.fn(), exportTranscript: async () => '/tmp/x.md', selectEffort: vi.fn(), listJobs: () => [], killJob: vi.fn(), remoteCommands: () => [{ name: 'goal', summary: 'set a goal' }], selectModel: vi.fn(), pickSession: vi.fn(), newSession: vi.fn(),
+      fork: vi.fn(), rewind: vi.fn(), scheduleList: async () => ['t1  active  Daily  next soon'], scheduleAdd: async () => 'Scheduled t1', scheduleChange: async (a, id) => `${a} ${id}`, login: vi.fn(), loginStatus: async () => 'API key set (store)', logout: async () => 'Stored API key removed.', listAgents: async () => ['a  running  s1'], renameSession: vi.fn(), exportTranscript: async () => '/tmp/x.md', selectEffort: vi.fn(), listJobs: () => [], killJob: vi.fn(), remoteCommands: () => [{ name: 'goal', summary: 'set a goal' }], selectModel: vi.fn(), pickSession: vi.fn(), newSession: vi.fn(),
     }
   }
 
@@ -168,6 +176,14 @@ describe('runSlash', () => {
     runSlash(h, '/schedule bogus')
     await new Promise(done => setTimeout(done, 0))
     expect(h.notices).toEqual([expect.stringContaining('usage: /schedule'), 't1  active  Daily  next soon', 'Scheduled t1', 'pause t1'])
+  })
+
+  it('routes /fork and /rewind to the host', () => {
+    const h = host()
+    runSlash(h, '/fork')
+    runSlash(h, '/rewind')
+    expect(h.fork).toHaveBeenCalled()
+    expect(h.rewind).toHaveBeenCalled()
   })
 
   it('lists plugin commands in /help', () => {

@@ -46,6 +46,10 @@ export interface CommandHost {
   scheduleAdd(text: string): Promise<string>
   /** Pause, resume, delete, or run a task now. */
   scheduleChange(action: 'pause' | 'resume' | 'rm' | 'run', id: string): Promise<string>
+  /** Continue in a new Session that keeps everything through the latest finished turn. */
+  fork(): void
+  /** Pick an earlier prompt; continue in a new Session cut before it, with the prompt back in the input. */
+  rewind(): void
   /** Open the list of earlier Sessions of this directory. */
   pickSession(): void
   /** Start a new Session. */
@@ -141,6 +145,8 @@ export const COMMANDS: readonly SlashCommand[] = [
       host.scheduleList().then(lines => { host.notice(lines.length === 0 ? 'No scheduled tasks.' : lines.join('\n')) }).catch(fail)
     },
   },
+  { name: 'fork', summary: 'branch into a new Session at the latest finished turn', run: host => { host.fork() } },
+  { name: 'rewind', summary: 'go back before an earlier prompt in a new Session', run: host => { host.rewind() } },
   { name: 'resume', summary: 'switch to an earlier Session of this directory', run: host => { host.pickSession() } },
   { name: 'new', summary: 'start a new Session', run: host => { host.newSession() } },
   { name: 'interrupt', summary: 'stop the running turn', run: host => host.interrupt() },

@@ -21,7 +21,7 @@ import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-fs'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { APPROVAL_POLICIES, setApprovalPolicy, type ApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
-import type { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionLogOffset, type SessionEvent, type SessionId, type SessionSeq } from '@deepseek-ai/dsh-session'
 import type { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { JobId } from '@deepseek-ai/dsh-jobs'
 import type {} from '@deepseek-ai/dsh-jobs'
@@ -41,6 +41,7 @@ import { Controller } from './controller.ts'
 import { COMMANDS, runSlash, type CommandHost } from './commands.ts'
 import { App, type Suggestion } from './ui.ts'
 import { parseScheduleAdd, titleOf } from './schedule-args.ts'
+import { afterLatestTurn, beforeTurn, rewindPoints } from './fork.ts'
 
 /** Stable Cordis plugin name. */
 export const name = 'tui-runner'
@@ -207,6 +208,38 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
     detach = () => { for (const stop of stops) stop() }
   }
 
+  /** Store a child of the shown Session cut at the boundary `choose` picks, open it, and show it. */
+  const forkInto = async (
+    choose: (stored: readonly SessionEvent[]) => { boundary: SessionSeq | undefined; draft?: string; missing: string },
+  ): Promise<void> => {
+    try {
+      const parent = current
+      if (parent === undefined) throw new Error('no open Session')
+      if (parent.status !== 'idle') throw new Error('wait for the running turn to finish, or interrupt it first')
+      const query = ctx.get('sessionQuery')
+      if (query === undefined) throw new Error('forking requires the sessionQuery service')
+      await ctx.get('sessions')?.flush(parent.session)
+      using source = await query.observeSession(parent.session.id)
+      const stored = await source.data.readEvents(SessionLogOffset(0), source.persistedEventCount ?? SessionLogOffset(source.cursor + 1))
+      const picked = choose(stored)
+      if (picked.boundary === undefined) throw new Error(picked.missing)
+      const childId = brandString<SessionId>(`session-${randomUUID()}`)
+      const data = await source.data.fork(childId, { at: picked.boundary, meta: { cwd } })
+      const { agent } = await agents.createFromData(data, {
+        mode: 'create',
+        agentOptions: { ...selection },
+        setup: (agentCtx, created) => { created.model.select({ ...selection }); installModelSelection(agentCtx) },
+      })
+      await agent.whenIdle()
+      await close()
+      attach(agent)
+      controller.notice(`Forked into ${agent.session.id}`)
+      if (picked.draft !== undefined) controller.setDraft(picked.draft)
+    } catch (error: unknown) {
+      controller.notice(error instanceof Error ? error.message : String(error), 'error')
+    }
+  }
+
   const switchTo = async (resumeId: SessionId | undefined): Promise<void> => {
     try {
       if (current?.status !== 'idle' && current !== undefined) throw new Error('wait for the running turn to finish, or interrupt it first')
@@ -368,6 +401,30 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
         : { id: taskId, action: 'update', patch: { active: action === 'resume' } }, live().session.id)
       if ('code' in edited) return `${id}: ${edited.code}`
       return action === 'rm' ? `Deleted ${id}` : `${action === 'pause' ? 'Paused' : 'Resumed'} ${id}`
+    },
+    fork: () => {
+      void forkInto(stored => ({ boundary: afterLatestTurn(stored), missing: 'Nothing to fork yet: no turn has finished.' }))
+    },
+    rewind: () => {
+      const query = ctx.get('sessionQuery')
+      const parent = current
+      if (query === undefined || parent === undefined) throw new Error('rewinding requires the sessionQuery service')
+      void (async () => {
+        await ctx.get('sessions')?.flush(parent.session)
+        using source = await query.observeSession(parent.session.id)
+        const stored = await source.data.readEvents(SessionLogOffset(0), source.persistedEventCount ?? SessionLogOffset(source.cursor + 1))
+        const points = rewindPoints(stored)
+        if (points.length === 0) { controller.notice('No earlier prompts to rewind to.'); return }
+        controller.setPicker({
+          title: 'Rewind to before which prompt?',
+          items: points.map(p => ({ label: p.text.split('\n')[0]!.slice(0, 80), value: String(p.startSeq) })).reverse(),
+          onPick: value => {
+            const point = points.find(p => String(p.startSeq) === value)
+            if (point === undefined) return
+            void forkInto(() => ({ boundary: beforeTurn(point.startSeq), draft: point.text, missing: 'Cannot rewind before the first turn.' }))
+          },
+        })
+      })().catch((error: unknown) => { controller.notice(error instanceof Error ? error.message : String(error), 'error') })
     },
     pickSession: () => {
       const query = ctx.get('sessionQuery')
