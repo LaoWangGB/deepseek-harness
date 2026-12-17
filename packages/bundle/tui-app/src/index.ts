@@ -42,6 +42,8 @@ import type {} from './startup.ts'
 import { Controller } from './controller.ts'
 import { COMMANDS, runSlash, type CommandHost } from './commands.ts'
 import { App, type Suggestion } from './ui.ts'
+import type {} from '@deepseek-ai/dsh-workspace-changes'
+import { formatChangeList, formatDiff } from './panels.ts'
 import { parseScheduleAdd, titleOf } from './schedule-args.ts'
 import { afterLatestTurn, beforeTurn, rewindPoints } from './fork.ts'
 
@@ -364,6 +366,20 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
         `directory    ${cwd}`,
         `credentials  ${key}`,
       ]
+    },
+    changes: async (arg) => {
+      const service = ctx.get('workspaceChanges')
+      if (service === undefined) throw new Error('workspace changes are not composed in this profile')
+      const agent = live()
+      const latest = agent.session.snapshotEvents().filter(event => event.type === 'workspace/changes').at(-1)
+      if (latest === undefined) return ['No file changes recorded in this Session yet.']
+      const summary = service.summary(agent.session.id, latest.seq)
+      if (summary === undefined) return ['The change summary is no longer available.']
+      if (arg === '') return formatChangeList(summary)
+      const number = Number(arg)
+      if (!Number.isInteger(number) || number < 1 || number > summary.files.length) throw new Error(`usage: /diff [1-${summary.files.length}]`)
+      const diff = await service.diff(agent.session.id, latest.seq, number - 1, new AbortController().signal)
+      return diff === undefined ? ['The comparison is no longer available.'] : formatDiff(diff)
     },
     stagedImages: () => stagedImages.map(ref => ref.name ?? ref.attachmentId),
     listPlugins: () => {

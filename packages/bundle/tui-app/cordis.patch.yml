@@ -28,6 +28,10 @@
     - id: schedule
       name: '@deepseek-ai/dsh-schedule'
 
+    # Per-turn file changes and comparisons (`/diff`).
+    - id: workspace-changes
+      name: '@deepseek-ai/dsh-workspace-changes'
+
     - id: tui-runner
       name: '@deepseek-ai/dsh-tui'
       inject: [tuiStartup]

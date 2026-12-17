@@ -54,6 +54,8 @@ export interface CommandHost {
   runShell(command: string): Promise<string>
   /** Settings summary: model, effort, permission preset, approval policy, directory, key source. */
   statusLines(): Promise<readonly string[]>
+  /** File changes of the latest finished turn; `arg` is empty for the list or a file number for its diff. */
+  changes(arg: string): Promise<readonly string[]>
   /** Names of the staged images. */
   stagedImages(): readonly string[]
   /** One line per plugin the loader reports for this process. */
@@ -177,6 +179,14 @@ export const COMMANDS: readonly SlashCommand[] = [
     summary: 'show model, effort, permissions, approval policy, directory, and key source',
     run: (host) => {
       host.statusLines().then((lines) => { host.notice(lines.join('\n')) })
+        .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  {
+    name: 'diff',
+    summary: 'files changed in the latest turn: /diff [file number]',
+    run: (host, args) => {
+      host.changes(args.trim()).then((lines) => { host.notice(lines.join('\n')) })
         .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
     },
   },
