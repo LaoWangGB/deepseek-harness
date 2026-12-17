@@ -1,0 +1,36 @@
+# The dsh-tui bundle patch: an in-process terminal chat application directly
+# over dsh-base. It mounts no Host, HTTP server, Web runtime, or browser
+# plugin, so it opens no listening port. An ordinary provider plugin injects
+# `cmdlineArgs`, parses the first prompt, --resume, and permission options,
+# and publishes `tuiStartup`; the runner then owns the terminal until exit.
+
+- id: system-prompt
+  config:
+    personaPrefix: >-
+      You are a coding agent powered by the {{model}} model.
+
+- id: agent-preset-registry
+  disabled: false
+
+- insert:
+    - id: tui-startup
+      name: '@deepseek-ai/dsh-tui/startup'
+
+    - id: tui-runner
+      name: '@deepseek-ai/dsh-tui'
+      inject: [tuiStartup]
+      config:
+        prompt: !!js ctx.tuiStartup.prompt
+        resume: !!js ctx.tuiStartup.resume
+        permissionMode: !!js ctx.tuiStartup.permissionMode
+        approvalPolicy: !!js ctx.tuiStartup.approvalPolicy
+
+# The terminal writes the workspace under the invoking directory.
+- id: sandbox-policy
+  config:
+    mode: !!js process.env.DSH_PERMISSION_MODE ?? 'workspace-write'
+    workspaceRoot: !!js process.cwd()
+
+# The interface owns the TTY, so configuration reload stays off.
+- id: hmr
+  disabled: true

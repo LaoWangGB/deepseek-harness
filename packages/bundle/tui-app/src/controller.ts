@@ -1,0 +1,172 @@
+/**
+ * Terminal transcript state: a framework-free store that folds Session events
+ * and live Assistant stream frames into display entries. The same fold serves
+ * live events and the replay of a resumed Session, so the transcript is always
+ * reconstructable from the log.
+ * @module @deepseek-ai/dsh-tui/controller
+ */
+
+import type { Agent, AssistantStreamFrame } from '@deepseek-ai/dsh-agent'
+import { extractTextContent } from '@deepseek-ai/dsh-llm/message'
+import type { SessionEvent } from '@deepseek-ai/dsh-session'
+
+/** One rendered transcript row. */
+export type Entry =
+  | { readonly kind: 'user'; readonly id: number; readonly text: string }
+  | { readonly kind: 'assistant'; readonly id: number; readonly text: string }
+  | { readonly kind: 'reasoning'; readonly id: number; readonly text: string }
+  | {
+    readonly kind: 'tool'
+    readonly id: number
+    readonly callId: string
+    readonly name: string
+    readonly args: string
+    readonly result?: string
+    readonly isError?: boolean
+  }
+  | { readonly kind: 'notice'; readonly id: number; readonly text: string; readonly level: 'info' | 'error' }
+
+/** A pending permission question awaiting a keypress. */
+export interface PendingApproval {
+  readonly toolName: string
+  readonly reason: string | undefined
+  /** Settle the question; the answerer owns the outcome vocabulary. */
+  readonly answer: (allowed: boolean) => void
+}
+
+/** Immutable snapshot read by the renderer. */
+export interface ControllerState {
+  /** Committed rows, oldest first. */
+  readonly entries: readonly Entry[]
+  /** In-flight assistant text and reasoning not yet committed to the log. */
+  readonly live: { readonly text: string; readonly reasoning: string }
+  readonly status: 'idle' | 'running'
+  readonly approval: PendingApproval | undefined
+  /** Input tokens of the latest request, when the provider reported usage. */
+  readonly turns: number
+}
+
+/** Store folding Session events and stream frames into {@link ControllerState}. */
+export class Controller {
+  private state: ControllerState = {
+    entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, turns: 0,
+  }
+
+  private nextId = 1
+  private readonly listeners = new Set<() => void>()
+
+  /** @returns the current immutable snapshot. */
+  snapshot = (): ControllerState => this.state
+
+  /**
+   * Observe state changes.
+   * @param listener - called after every change.
+   * @returns a disposer.
+   */
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  private set(patch: Partial<ControllerState>): void {
+    this.state = { ...this.state, ...patch }
+    for (const listener of this.listeners) listener()
+  }
+
+  /**
+   * Append a local notice that is not part of the Session log.
+   * @param text - message shown to the user.
+   * @param level - presentation level.
+   */
+  notice(text: string, level: 'info' | 'error' = 'info'): void {
+    this.set({ entries: [...this.state.entries, { kind: 'notice', id: this.nextId++, text, level }] })
+  }
+
+  /** Drop every row, for `/clear`. The Session log is unchanged. */
+  clear(): void {
+    this.set({ entries: [], live: { text: '', reasoning: '' } })
+  }
+
+  /**
+   * Show or clear the pending permission question.
+   * @param approval - the question, or undefined once settled.
+   */
+  setApproval(approval: PendingApproval | undefined): void {
+    this.set({ approval })
+  }
+
+  /**
+   * Fold one durable Session event into the transcript.
+   * @param event - event from the live feed or a replay.
+   */
+  applyEvent(event: SessionEvent): void {
+    const entries = this.state.entries
+    switch (event.type) {
+      case 'user/message': {
+        // Injected context (skills, runtime facts) is model-visible but not conversation the user typed.
+        if (event.data.source.kind !== 'user') return
+        const text = extractTextContent(event.data.content)
+        if (text !== '') this.set({ entries: [...entries, { kind: 'user', id: this.nextId++, text }] })
+        return
+      }
+      case 'assistant/message': {
+        const text = extractTextContent(event.data.message.content)
+        const next = [...entries]
+        if (this.state.live.reasoning !== '') next.push({ kind: 'reasoning', id: this.nextId++, text: this.state.live.reasoning })
+        if (text !== '') next.push({ kind: 'assistant', id: this.nextId++, text })
+        this.set({ entries: next, live: { text: '', reasoning: '' } })
+        return
+      }
+      case 'tool/call':
+        this.set({
+          entries: [...entries, {
+            kind: 'tool', id: this.nextId++, callId: event.data.callId, name: event.data.name, args: event.data.arguments,
+          }],
+        })
+        return
+      case 'tool/result': {
+        const callId = event.data.message.toolCallId
+        const result = extractTextContent(event.data.message.content)
+        const isError = event.data.message.isError === true
+        this.set({
+          entries: entries.map(entry => entry.kind === 'tool' && entry.callId === callId
+            ? { ...entry, result, isError }
+            : entry),
+        })
+        return
+      }
+      case 'turn/start':
+        this.set({ status: 'running', turns: this.state.turns + 1 })
+        return
+      case 'turn/end':
+        this.set({ status: 'idle', live: { text: '', reasoning: '' } })
+        if (event.data.reason.kind === 'error') this.notice(`${event.data.reason.error.code}: ${event.data.reason.error.message}`, 'error')
+        if (event.data.reason.kind === 'aborted') this.notice('Interrupted.')
+        return
+      default:
+        return
+    }
+  }
+
+  /**
+   * Fold one live Assistant stream frame; chunks never enter the log.
+   * @param frame - frame from `agent/assistant-stream`.
+   */
+  applyFrame(frame: AssistantStreamFrame): void {
+    if (frame.type === 'start' || frame.type === 'end') return
+    const chunk = frame.chunk
+    if (chunk.type === 'text-delta') {
+      this.set({ live: { ...this.state.live, text: this.state.live.text + chunk.text } })
+    } else if (chunk.type === 'reasoning-delta') {
+      this.set({ live: { ...this.state.live, reasoning: this.state.live.reasoning + chunk.text } })
+    }
+  }
+
+  /**
+   * Replay the durable history of a resumed Session.
+   * @param agent - the resumed Agent.
+   */
+  replay(agent: Agent): void {
+    for (const event of agent.session.snapshotEvents()) this.applyEvent(event)
+  }
+}

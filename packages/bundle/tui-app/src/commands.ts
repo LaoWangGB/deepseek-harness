@@ -1,0 +1,74 @@
+/**
+ * Slash commands of the terminal app. Each command runs against a narrow
+ * {@link CommandHost}, so the table is testable without a terminal.
+ * @module @deepseek-ai/dsh-tui/commands
+ */
+
+/** Actions a command may take on the running application. */
+export interface CommandHost {
+  /** Show a local notice. */
+  notice(text: string, level?: 'info' | 'error'): void
+  /** Clear the visible transcript. */
+  clear(): void
+  /** Interrupt the running turn. */
+  interrupt(): void
+  /** Leave the application. */
+  exit(): void
+  /** Current Session id. */
+  sessionId(): string
+  /** Switch permission preset; rejects an unknown name. */
+  setPermissionMode(name: string): void
+  /** Switch approval policy. */
+  setApprovalPolicy(policy: string): void
+  /** Names of the configured permission presets. */
+  permissionModes(): readonly string[]
+}
+
+/** One slash command. */
+export interface SlashCommand {
+  readonly name: string
+  readonly summary: string
+  run(host: CommandHost, args: string): void
+}
+
+/** The command table; `/help` lists it. */
+export const COMMANDS: readonly SlashCommand[] = [
+  { name: 'help', summary: 'list commands', run: host => host.notice(COMMANDS.map(c => `/${c.name}  ${c.summary}`).join('\n')) },
+  { name: 'clear', summary: 'clear the screen (the Session log is kept)', run: host => host.clear() },
+  { name: 'session', summary: 'show the Session id for --resume', run: host => host.notice(host.sessionId()) },
+  { name: 'interrupt', summary: 'stop the running turn', run: host => host.interrupt() },
+  {
+    name: 'permissions',
+    summary: 'show or set the permission preset: /permissions [name]',
+    run: (host, args) => {
+      const name = args.trim()
+      if (name === '') host.notice(`presets: ${host.permissionModes().join(', ')}`)
+      else host.setPermissionMode(name)
+    },
+  },
+  {
+    name: 'approvals',
+    summary: 'set approval behavior: /approvals ask|never',
+    run: (host, args) => { host.setApprovalPolicy(args.trim()) },
+  },
+  { name: 'exit', summary: 'quit', run: host => host.exit() },
+]
+
+/**
+ * Run a slash command line.
+ * @param host - application actions.
+ * @param line - input beginning with `/`.
+ */
+export function runSlash(host: CommandHost, line: string): void {
+  const [head = '', ...rest] = line.slice(1).split(/\s+/)
+  const command = COMMANDS.find(candidate => candidate.name === head || (head === 'quit' && candidate.name === 'exit'))
+  if (command === undefined) {
+    host.notice(`Unknown command /${head}. Type /help.`, 'error')
+    return
+  }
+  try {
+    command.run(host, rest.join(' '))
+  } catch (error: unknown) {
+    host.notice(error instanceof Error ? error.message : String(error), 'error')
+  }
+}
