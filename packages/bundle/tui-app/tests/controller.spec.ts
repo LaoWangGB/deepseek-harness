@@ -114,6 +114,27 @@ describe('Controller', () => {
   })
 })
 
+describe('Controller pending tool calls', () => {
+  it('keeps a call outside the transcript until its result arrives', () => {
+    const c = new Controller()
+    c.applyEvent(ev('tool/call', { callId: 'c1', name: 'bash', arguments: '{}' }))
+    expect(c.snapshot().entries).toHaveLength(0)
+    expect(c.snapshot().pending).toHaveLength(1)
+    c.applyEvent(ev('tool/result', { message: { toolCallId: 'c1', content: text('ok') } }))
+    expect(c.snapshot().pending).toHaveLength(0)
+    expect(c.snapshot().entries[0]).toMatchObject({ kind: 'tool', result: 'ok' })
+  })
+
+  it('closes calls still open at turn end with an error row', () => {
+    const c = new Controller()
+    c.applyEvent(ev('turn/start', { turn: 1 }))
+    c.applyEvent(ev('tool/call', { callId: 'c1', name: 'bash', arguments: '{}' }))
+    c.applyEvent(ev('turn/end', { reason: { kind: 'aborted' } }))
+    expect(c.snapshot().pending).toHaveLength(0)
+    expect(c.snapshot().entries[0]).toMatchObject({ kind: 'tool', result: '(no result)', isError: true })
+  })
+})
+
 describe('Controller images', () => {
   it('shows image blocks of a user message as a marker line', () => {
     const c = new Controller()

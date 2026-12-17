@@ -84,6 +84,8 @@ export interface ControllerState {
   readonly draft: { readonly text: string; readonly nonce: number } | undefined
   /** Latest todo list written by the model; empty when none. */
   readonly todos: readonly Todo[]
+  /** Tool calls that have no result yet; shown outside the transcript because committed rows never change. */
+  readonly pending: readonly Extract<Entry, { kind: 'tool' }>[]
   /** Number of images staged for the next prompt. */
   readonly attachments: number
   /** Increments when the transcript is replaced, so the renderer reprints it. */
@@ -95,7 +97,7 @@ export interface ControllerState {
 /** Store folding Session events and stream frames into {@link ControllerState}. */
 export class Controller {
   private state: ControllerState = {
-    entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, picker: undefined, question: undefined, secret: undefined, draft: undefined, todos: [], attachments: 0, epoch: 0, turns: 0,
+    entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, picker: undefined, question: undefined, secret: undefined, draft: undefined, todos: [], pending: [], attachments: 0, epoch: 0, turns: 0,
   }
 
   private nextId = 1
@@ -138,7 +140,7 @@ export class Controller {
 
   /** Forget the transcript and per-Session state when the Session changes. */
   reset(): void {
-    this.set({ entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, question: undefined, secret: undefined, todos: [], turns: 0, epoch: this.state.epoch + 1 })
+    this.set({ entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, question: undefined, secret: undefined, todos: [], pending: [], turns: 0, epoch: this.state.epoch + 1 })
   }
 
   /**
@@ -214,7 +216,7 @@ export class Controller {
       }
       case 'tool/call':
         this.set({
-          entries: [...entries, {
+          pending: [...this.state.pending, {
             kind: 'tool', id: this.nextId++, callId: event.data.callId, name: event.data.name, args: event.data.arguments,
           }],
         })
@@ -223,10 +225,11 @@ export class Controller {
         const callId = event.data.message.toolCallId
         const result = extractTextContent(event.data.message.content)
         const isError = event.data.message.isError === true
+        const call = this.state.pending.find(entry => entry.callId === callId)
+        if (call === undefined) return
         this.set({
-          entries: entries.map(entry => entry.kind === 'tool' && entry.callId === callId
-            ? { ...entry, result, isError }
-            : entry),
+          entries: [...entries, { ...call, result, isError }],
+          pending: this.state.pending.filter(entry => entry.callId !== callId),
         })
         return
       }
@@ -237,7 +240,12 @@ export class Controller {
         this.set({ status: 'running', turns: this.state.turns + 1 })
         return
       case 'turn/end':
-        this.set({ status: 'idle', live: { text: '', reasoning: '' } })
+        this.set({
+          status: 'idle',
+          live: { text: '', reasoning: '' },
+          entries: [...entries, ...this.state.pending.map(call => ({ ...call, result: '(no result)', isError: true }))],
+          pending: [],
+        })
         if (event.data.reason.kind === 'error') this.notice(`${event.data.reason.error.code}: ${event.data.reason.error.message}`, 'error')
         if (event.data.reason.kind === 'aborted') this.notice('Interrupted.')
         return

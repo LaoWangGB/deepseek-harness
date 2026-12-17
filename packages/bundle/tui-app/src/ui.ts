@@ -247,6 +247,7 @@ export function App(props: AppProps): ReactElement {
   const modal = state.approval !== undefined || state.question !== undefined || state.secret !== undefined || state.picker !== undefined
   return h(Box, { flexDirection: 'column' },
     h(Static<Entry>, { key: state.epoch, items: [...state.entries], children: (entry: Entry) => h(EntryView, { key: entry.id, entry }) }),
+    ...state.pending.map(entry => h(EntryView, { key: `pending-${entry.id}`, entry })),
     h(LiveView, { text: live.text, reasoning: live.reasoning }),
     h(TodoView, { todos: state.todos }),
     h(ApprovalView, { approval: state.approval }),
