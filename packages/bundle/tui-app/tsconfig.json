@@ -88,6 +88,18 @@
     },
     {
       "path": "../../deliverables/workspace-changes"
+    },
+    {
+      "path": "../../team/agent-team"
+    },
+    {
+      "path": "../../session/session-stats"
+    },
+    {
+      "path": "../../session/session-turn-outline"
+    },
+    {
+      "path": "../../session/session-projection"
     }
   ]
 }

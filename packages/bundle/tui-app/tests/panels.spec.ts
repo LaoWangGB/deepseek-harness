@@ -1,7 +1,7 @@
 /** Plain-text panel renderings. */
 
 import { describe, expect, it } from 'vitest'
-import { formatChangeList, formatDiff } from '../src/panels.ts'
+import { formatChangeList, formatDiff, formatOutline, formatStats, formatTeam, formatTrajectory, isStats, outlineTurns } from '../src/panels.ts'
 
 describe('formatChangeList', () => {
   it('numbers files and reports binary, oversized, and omitted files', () => {
@@ -33,5 +33,37 @@ describe('formatDiff', () => {
     expect(formatDiff({ kind: 'binary', path: 'a', display: 'a' })[0]).toContain('binary')
     expect(formatDiff({ kind: 'oversized', path: 'a', display: 'a' })[0]).toContain('too large')
     expect(formatDiff({ kind: 'text', path: 'a', display: 'a', before: true, after: true, coarse: false, hunks: [] })).toEqual(['a', 'No line changes.'])
+  })
+})
+
+describe('stats, outline, trajectory, and team', () => {
+  it('formats statistics and rejects non-numeric state', () => {
+    const stats = { turns: 2, steps: 3, llmMs: 2500, toolMs: 500, ttftMs: 600, ttftSteps: 2, decodeMs: 1000, decodeTokens: 50 }
+    expect(isStats(stats)).toBe(true)
+    expect(isStats({ turns: 'x' })).toBe(false)
+    expect(isStats(null)).toBe(false)
+    expect(formatStats(stats)).toContain('first token    300 ms (mean)')
+    expect(formatStats(stats)).toContain('decode speed   50.0 tokens/s')
+    expect(formatStats({ ...stats, ttftSteps: 0, decodeMs: 0 }).join('\n')).toContain('n/a')
+  })
+
+  it('formats the outline and extracts its entries', () => {
+    expect(formatOutline([])).toEqual(['No turns yet.'])
+    expect(formatOutline([{ turn: 1, seq: 4, prompt: 'hi', response: 'a\nb' }])).toEqual(['Turn 1  (event 4)', '  > hi', '  < a\n    b'])
+    expect(outlineTurns({ turns: [] })).toEqual([])
+    expect(outlineTurns({})).toBeUndefined()
+  })
+
+  it('lists ledger rows per turn and truncates long ledgers', () => {
+    const rows = [{ seq: 1, time: 1000, type: 'turn/start', brief: 'turn 1', turn: 1 }, { seq: 2, time: 3500, type: 'tool/call', brief: 'bash', turn: 1 }, { seq: 3, time: 4000, type: 'turn/start', brief: 'turn 2', turn: 2 }]
+    expect(formatTrajectory(rows, 1)[1]).toContain('+   2.50s')
+    expect(formatTrajectory(rows, 9)).toEqual(['No events for turn 9.'])
+    const many = Array.from({ length: 250 }, (_, i) => ({ seq: i, time: i, type: 'x', brief: '' }))
+    expect(formatTrajectory(many)[0]).toContain('50 earlier event(s) omitted')
+  })
+
+  it('renders the team board', () => {
+    expect(formatTeam(false, [])).toEqual(['Team mode is off.', 'No Team tasks.'])
+    expect(formatTeam(true, [{ id: 't1', subject: 'Do', status: 'open', ready: true, blockedBy: ['t0'], ownerName: 'a' }])[1]).toBe('t1  open (ready)  Do  @a  blocked by t0')
   })
 })

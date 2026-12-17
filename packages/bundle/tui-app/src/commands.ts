@@ -56,6 +56,14 @@ export interface CommandHost {
   statusLines(): Promise<readonly string[]>
   /** File changes of the latest finished turn; `arg` is empty for the list or a file number for its diff. */
   changes(arg: string): Promise<readonly string[]>
+  /** Whole-log statistics lines. */
+  stats(): readonly string[]
+  /** Turn outline lines. */
+  outline(): readonly string[]
+  /** Event ledger lines, optionally for one turn. */
+  trajectory(turn: number | undefined): readonly string[]
+  /** Agent Team board lines; `toggle` switches Team mode first. */
+  team(toggle: 'on' | 'off' | undefined): Promise<readonly string[]>
   /** Names of the staged images. */
   stagedImages(): readonly string[]
   /** One line per plugin the loader reports for this process. */
@@ -187,6 +195,28 @@ export const COMMANDS: readonly SlashCommand[] = [
     summary: 'files changed in the latest turn: /diff [file number]',
     run: (host, args) => {
       host.changes(args.trim()).then((lines) => { host.notice(lines.join('\n')) })
+        .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  { name: 'stats', summary: 'turn, step, and timing totals of this Session', run: host => host.notice(host.stats().join('\n')) },
+  { name: 'outline', summary: 'first prompt and final answer of every turn', run: host => host.notice(host.outline().join('\n')) },
+  {
+    name: 'trajectory',
+    summary: 'event ledger with timing: /trajectory [turn]',
+    run: (host, args) => {
+      const word = args.trim()
+      const turn = word === '' ? undefined : Number(word)
+      if (turn !== undefined && !Number.isInteger(turn)) throw new Error('usage: /trajectory [turn]')
+      host.notice(host.trajectory(turn).join('\n'))
+    },
+  },
+  {
+    name: 'team',
+    summary: 'Agent Team task board: /team [on|off]',
+    run: (host, args) => {
+      const word = args.trim()
+      if (word !== '' && word !== 'on' && word !== 'off') throw new Error('usage: /team [on|off]')
+      host.team(word === '' ? undefined : word).then((lines) => { host.notice(lines.join('\n')) })
         .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
     },
   },

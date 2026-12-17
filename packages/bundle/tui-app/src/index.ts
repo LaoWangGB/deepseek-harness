@@ -21,6 +21,7 @@ import type {} from '@deepseek-ai/dsh-agent-default-model'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-fs'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { extractTextContent } from '@deepseek-ai/dsh-llm/message'
 import { APPROVAL_POLICIES, setApprovalPolicy, type ApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
 import { SessionLogOffset, type SessionEvent, type SessionId, type SessionSeq } from '@deepseek-ai/dsh-session'
 import type { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
@@ -43,7 +44,11 @@ import { Controller } from './controller.ts'
 import { COMMANDS, runSlash, type CommandHost } from './commands.ts'
 import { App, type Suggestion } from './ui.ts'
 import type {} from '@deepseek-ai/dsh-workspace-changes'
-import { formatChangeList, formatDiff } from './panels.ts'
+import type {} from '@deepseek-ai/dsh-agent-team'
+import type {} from '@deepseek-ai/dsh-session-stats'
+import type {} from '@deepseek-ai/dsh-session-turn-outline'
+import type {} from '@deepseek-ai/dsh-session-projection'
+import { formatChangeList, formatDiff, formatOutline, isStats, outlineTurns, formatStats, formatTeam, formatTrajectory, type TrajectoryEvent } from './panels.ts'
 import { parseScheduleAdd, titleOf } from './schedule-args.ts'
 import { afterLatestTurn, beforeTurn, rewindPoints } from './fork.ts'
 
@@ -107,6 +112,35 @@ const API_KEY_REF = 'DEEPSEEK_API_KEY'
 /** Short label for the Session picker. */
 function when(createdAt: number): string {
   return new Date(createdAt).toLocaleString()
+}
+
+/**
+ * Reduce Session events to ledger rows with a one-line description and the turn each belongs to.
+ * @param events - the Session log in order.
+ * @returns ledger rows for {@link formatTrajectory}.
+ */
+function trajectoryRows(events: readonly SessionEvent[]): TrajectoryEvent[] {
+  let turn: number | undefined
+  return events.map((event) => {
+    let brief = ''
+    switch (event.type) {
+      case 'turn/start': turn = event.data.turn; brief = `turn ${event.data.turn}`; break
+      case 'turn/end': brief = event.data.reason.kind; break
+      case 'step/start':
+      case 'step/end': brief = `step ${event.data.step}`; break
+      case 'user/message': brief = clip(extractTextContent(event.data.content)); break
+      case 'assistant/message': brief = clip(extractTextContent(event.data.message.content)); break
+      case 'tool/call': brief = event.data.name; break
+      case 'tool/result': brief = clip(extractTextContent(event.data.message.content)); break
+      default: break
+    }
+    return { seq: event.seq, time: event.time, type: event.type, brief, ...turn === undefined ? {} : { turn } }
+  })
+}
+
+function clip(text: string): string {
+  const line = (text.split('\n')[0] ?? '').trim()
+  return line.length <= 80 ? line : `${line.slice(0, 79)}…`
 }
 
 /** Longest shell output kept for display, in characters. */
@@ -380,6 +414,26 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
       if (!Number.isInteger(number) || number < 1 || number > summary.files.length) throw new Error(`usage: /diff [1-${summary.files.length}]`)
       const diff = await service.diff(agent.session.id, latest.seq, number - 1, new AbortController().signal)
       return diff === undefined ? ['The comparison is no longer available.'] : formatDiff(diff)
+    },
+    stats: () => {
+      const stats = ctx.get('sessionProjections')?.stateOf(live().session, 'sessionStats')
+      if (!isStats(stats)) throw new Error('session statistics are not composed in this profile')
+      return formatStats(stats)
+    },
+    outline: () => {
+      const outline = ctx.get('sessionProjections')?.stateOf(live().session, 'turnOutline')
+      const turns = outlineTurns(outline)
+      if (turns === undefined) throw new Error('the turn outline is not composed in this profile')
+      return formatOutline(turns)
+    },
+    trajectory: turn => formatTrajectory(trajectoryRows(live().session.snapshotEvents()), turn),
+    team: async (toggle) => {
+      const teams = ctx.get('agentTeams')
+      if (teams === undefined) throw new Error('Agent Team is not composed in this profile')
+      const agent = live()
+      if (toggle !== undefined) await teams.setEnabled(agent, toggle === 'on')
+      if (!teams.isEnabled(agent)) return formatTeam(false, [])
+      return formatTeam(true, teams.listTasks(agent))
     },
     stagedImages: () => stagedImages.map(ref => ref.name ?? ref.attachmentId),
     listPlugins: () => {
