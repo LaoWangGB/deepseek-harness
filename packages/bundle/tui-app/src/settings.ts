@@ -28,7 +28,8 @@ export const SETTINGS_USAGE = 'usage: /settings | /settings <entry> | /settings 
  */
 export function parseValue(text: string): unknown {
   try {
-    return JSON.parse(text) as unknown
+    const parsed: unknown = JSON.parse(text)
+    return parsed
   } catch (error) {
     // Not JSON: the words are a plain string value such as a model name.
     if (error instanceof SyntaxError) return text

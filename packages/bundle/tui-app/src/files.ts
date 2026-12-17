@@ -41,7 +41,11 @@ export async function listDirectory(cwd: string, path: string): Promise<string[]
     return { name: entry.name, isDir, size }
   }))
   rows.sort((a, b) => Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name))
-  const shown = rows.slice(0, LIST_LIMIT).map(row => (row.isDir ? `${row.name}/` : `${row.name.padEnd(40)} ${row.size === undefined ? '' : formatSize(row.size)}`.trimEnd()))
+  const shown = rows.slice(0, LIST_LIMIT).map((row) => {
+    if (row.isDir) return `${row.name}/`
+    const size = row.size === undefined ? '' : formatSize(row.size)
+    return `${row.name.padEnd(40)} ${size}`.trimEnd()
+  })
   const more = rows.length > LIST_LIMIT ? [`… ${rows.length - LIST_LIMIT} more entries`] : []
   return [`${dir}  (${rows.length} entries)`, ...shown, ...more]
 }

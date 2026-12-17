@@ -70,6 +70,14 @@ The app needs an interactive terminal. Scripts use `--profile headless`.
 | `/agents`, `/jobs [kill <id>]` | List subagents; list or stop background jobs |
 | `/login`, `/login status`, `/logout` | Store, inspect, or remove the API key (hidden input) |
 | `/image <path>`, `/image clear` | Stage a PNG, JPEG, WebP, or GIF for the next prompt; drop staged images |
+| `/diff [n]` | List the files changed in the latest turn, or show the diff of file `n` |
+| `/files [path]`, `/open <path> [line]` | List a directory; preview a text file 200 lines at a time |
+| `/stats`, `/outline`, `/trajectory [turn]`, `/team [on\|off]` | Session totals; first prompt and answer of every turn; timed event ledger; Agent Team task board |
+| `/settings [entry]`, `/settings set <entry> <path> <value>`, `/settings unset <entry> <path>` | View or edit plugin settings live; secrets are refused (use `/login`) |
+| `/mcp [add <name> <command…\|url>\|rm\|restart\|signout <name>]` | List, add, remove, restart, or sign out MCP servers |
+| `/plugin add\|remove\|ls …` | Run a package-manager operation on this profile; restart to apply |
+| `/feedback [up\|down [note]\|clear]`, `/quote [n]` | Rate the latest answer; quote an earlier message into the prompt |
+| `/export log [file]` | Save the raw Session log as JSON lines |
 | `/status`, `/plugins` | Show model, effort, permissions, directory, and key state; list loaded plugins (change them with `dsh plugin`) |
 | `/clear`, `/session`, `/interrupt`, `/exit` | Clear the screen, print the Session id, interrupt, quit |
 
@@ -107,7 +115,7 @@ The runner adds nothing to the request prefix. Mounting `tool-ask-user` adds its
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Not available: installing or removing plugins from inside the app (use `dsh plugin`), editable settings pages, remote execution hosts, and the browser and other Web-only panels.
+- Not available: the browser panel, an interactive terminal panel (only one-shot `!` commands), Office and PDF previews, remote execution hosts and device hub, DeepSeek chat import, and the Web recommendation cards.
 - `/model` lists models only when the provider advertises a catalog; otherwise use `/model <id>`.
 - The package has no locale files yet; its text is English only.
 
