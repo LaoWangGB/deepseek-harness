@@ -31,6 +31,7 @@ dsh --profile tui "explain this repo"  # new Session with a first prompt
 dsh --profile tui --resume             # newest Session recorded in this directory
 dsh --profile tui --resume <id>        # an exact Session
 dsh --profile tui --permission-mode workspace-write --approval-policy ask
+dsh --profile tui --lang zh            # interface language: en or zh (default follows DSH_LANG, LC_ALL, LANG)
 ```
 
 The app needs an interactive terminal. Scripts use `--profile headless`.
@@ -117,7 +118,7 @@ The runner adds nothing to the request prefix. Mounting `tool-ask-user` adds its
 
 - Not available: the browser panel, an interactive terminal panel (only one-shot `!` commands), Office and PDF previews, remote execution hosts and device hub, DeepSeek chat import, and the Web recommendation cards.
 - `/model` lists models only when the provider advertises a catalog; otherwise use `/model <id>`.
-- The package has no locale files yet; its text is English only.
+- `--lang zh` translates the fixed interface text and the built-in command summaries; plugin command summaries, notices, and error messages stay English.
 
 <a id="dev-note"></a>
 ### Dev Note

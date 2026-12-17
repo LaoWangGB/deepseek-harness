@@ -31,6 +31,7 @@ dsh --profile tui "explain this repo"  # new Session with a first prompt
 dsh --profile tui --resume             # newest Session recorded in this directory
 dsh --profile tui --resume <id>        # an exact Session
 dsh --profile tui --permission-mode workspace-write --approval-policy ask
+dsh --profile tui --lang zh            # interface language: en or zh (default follows DSH_LANG, LC_ALL, LANG)
 ```
 
 应用需要交互式终端。脚本请使用 `--profile headless`。
@@ -117,7 +118,7 @@ dsh --profile tui --permission-mode workspace-write --approval-policy ask
 
 - 暂不支持：浏览器面板、交互式终端面板（只有一次性的 `!` 命令）、Office 和 PDF 预览、远程执行主机和设备中心、DeepSeek 聊天导入，以及 Web 的推荐卡片。
 - 仅当提供方公布模型目录时，`/model` 才会列出模型；否则使用 `/model <id>`。
-- 本包还没有 locale 文件，文本只有英文。
+- `--lang zh` 会翻译固定的界面文字和内置命令摘要；插件命令摘要、提示和错误信息仍为英文。
 
 <a id="dev-note"></a>
 ### 开发备注

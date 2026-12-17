@@ -56,6 +56,7 @@ import type {} from '@deepseek-ai/dsh-message-feedback'
 import type { MessageFeedbackVersion } from '@deepseek-ai/dsh-message-feedback/types'
 import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import { runFeedback } from './feedback.ts'
+import { LOCALES, resolveLocale, summaryOf, type Locale } from './locale.ts'
 import { runMcp, runSettings } from './settings.ts'
 import { listDirectory, previewFile } from './files.ts'
 import { formatChangeList, formatDiff, formatOutline, isStats, outlineTurns, formatStats, formatTeam, formatTrajectory, type TrajectoryEvent } from './panels.ts'
@@ -78,6 +79,8 @@ export interface Config {
   permissionMode?: string
   /** Approval behavior applied after preset selection. */
   approvalPolicy?: ApprovalPolicy
+  /** Interface language; absent follows `DSH_LANG` and the locale variables. */
+  locale?: Locale
 }
 
 export const Config: z<Config> = z.object({
@@ -85,6 +88,7 @@ export const Config: z<Config> = z.object({
   resume: z.union([z.string(), z.const(true)]),
   permissionMode: z.string(),
   approvalPolicy: z.union([...APPROVAL_POLICIES]),
+  locale: z.union([...LOCALES]),
 })
 
 /**
@@ -359,8 +363,10 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
     return schedule
   }
 
+  const locale = config.locale ?? resolveLocale(undefined, process.env)
   const stagedImages: ImageAttachmentRef[] = []
   const host: CommandHost = {
+    locale: () => locale,
     notice: (text, level) => { controller.notice(text, level) },
     clear: () => { controller.clear() },
     interrupt: () => { current?.cancel({ kind: 'user' }) },
@@ -690,7 +696,7 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
       .map(c => ({ name: c.name, summary: c.description })) ?? [],
   }
   const slashCommands = (): readonly { name: string; summary: string }[] => [
-    ...COMMANDS.map(c => ({ name: c.name, summary: c.summary })),
+    ...COMMANDS.map(c => ({ name: c.name, summary: summaryOf(locale, c.name, c.summary) })),
     ...host.remoteCommands().filter(r => !COMMANDS.some(c => c.name === r.name)),
   ].sort((a, b) => a.name < b.name ? -1 : 1)
   /** Run a command another plugin registered and show its settled result. */
@@ -736,7 +742,7 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
   }
 
   const app = render(createElement(App, {
-    controller, onSubmit: submit, onInterrupt: host.interrupt, slashCommands, completeFiles,
+    controller, locale, onSubmit: submit, onInterrupt: host.interrupt, slashCommands, completeFiles,
     status: () => ({ model: current?.model.current()?.model ?? selection.model, cwd, images: stagedImages.length }),
   }), { exitOnCtrlC: false })
   quit = () => { app.unmount() }

@@ -9,6 +9,7 @@
 import { Command, Option } from 'commander'
 import type { Context } from '@deepseek-ai/cordis'
 import { parseCmdline } from '@deepseek-ai/dsh-cmdline'
+import { LOCALES, resolveLocale, type Locale } from './locale.ts'
 import { APPROVAL_POLICIES, type ApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
 
 /** Stable Cordis plugin name. */
@@ -30,6 +31,8 @@ export interface TuiStartupValues {
   permissionMode?: string
   /** Approval behavior applied after the preset; absent keeps the current policy. */
   approvalPolicy?: ApprovalPolicy
+  /** Interface language from `--lang`, `DSH_LANG`, or the locale variables. */
+  locale: Locale
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -52,6 +55,7 @@ function tuiCommand(): Command {
     .option('--permission-mode <preset>', 'select a configured permission preset before the first prompt')
     .addOption(new Option('--approval-policy <policy>', 'set approval behavior after selecting the permission preset')
       .choices([...APPROVAL_POLICIES]))
+    .addOption(new Option('--lang <language>', 'interface language; default follows DSH_LANG, LC_ALL, or LANG').choices([...LOCALES]))
     .argument('[prompt...]', 'optional first prompt; multiple words are joined by spaces')
     .addHelpText('after', `
 Examples:
@@ -74,6 +78,7 @@ export function apply(ctx: Context): void {
       resume?: string | true
       permissionMode?: string
       approvalPolicy?: ApprovalPolicy
+      lang?: Locale
     }>()
     if (typeof options.resume === 'string' && options.resume.trim() === '') {
       program.error('error: --resume requires a non-empty session id or no value')
@@ -85,6 +90,7 @@ export function apply(ctx: Context): void {
     ctx.provide(TUI_STARTUP_SERVICE, {
       prompt: joined.trim() === '' ? undefined : joined,
       resume: options.resume,
+      locale: resolveLocale(options.lang, process.env),
       ...options.permissionMode === undefined ? {} : { permissionMode: options.permissionMode.trim() },
       ...options.approvalPolicy === undefined ? {} : { approvalPolicy: options.approvalPolicy },
     } satisfies TuiStartupValues)

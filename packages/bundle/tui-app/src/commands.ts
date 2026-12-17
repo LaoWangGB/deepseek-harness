@@ -4,8 +4,12 @@
  * @module @deepseek-ai/dsh-tui/commands
  */
 
+import { summaryOf, type Locale } from './locale.ts'
+
 /** Actions a command may take on the running application. */
 export interface CommandHost {
+  /** Interface language. */
+  locale(): Locale
   /** Show a local notice. */
   notice(text: string, level?: 'info' | 'error'): void
   /** Clear the visible transcript. */
@@ -111,7 +115,7 @@ export const COMMANDS: readonly SlashCommand[] = [
     name: 'help',
     summary: 'list commands',
     run: host => host.notice([...COMMANDS, ...host.remoteCommands().filter(r => !COMMANDS.some(c => c.name === r.name))]
-      .map(c => `/${c.name}  ${'summary' in c ? c.summary : ''}`).join('\n')),
+      .map(c => `/${c.name}  ${'summary' in c ? summaryOf(host.locale(), c.name, c.summary) : ''}`).join('\n')),
   },
   { name: 'clear', summary: 'clear the screen (the Session log is kept)', run: host => host.clear() },
   { name: 'session', summary: 'show the Session id for --resume', run: host => host.notice(host.sessionId()) },

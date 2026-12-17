@@ -149,6 +149,7 @@ describe('runSlash', () => {
     return {
       notices,
       notice: (t) => { notices.push(t) },
+      locale: () => 'en',
       clear: vi.fn(), interrupt: vi.fn(), exit: vi.fn(),
       sessionId: () => 'session-1',
       setPermissionMode: vi.fn(() => { throw new Error('unknown preset "x"') }),

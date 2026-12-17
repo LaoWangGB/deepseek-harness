@@ -57,6 +57,7 @@
         resume: !!js ctx.tuiStartup.resume
         permissionMode: !!js ctx.tuiStartup.permissionMode
         approvalPolicy: !!js ctx.tuiStartup.approvalPolicy
+        locale: !!js ctx.tuiStartup.locale
 
 # The terminal writes the workspace under the invoking directory.
 - id: sandbox-policy

@@ -4,8 +4,9 @@
  * @module @deepseek-ai/dsh-tui/ui
  */
 
-import { createElement as h, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
+import { createContext, createElement as h, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { Box, Static, Text, useApp, useInput } from 'ink'
+import { uiText, type Locale, type UiText } from './locale.ts'
 import type { Controller, Entry, PendingApproval, PendingQuestion, Picker, SecretPrompt, Todo } from './controller.ts'
 import { accept, applyKey, completionAt, EMPTY, History, insert, moveLine, type Buffer } from './input.ts'
 
@@ -35,10 +36,14 @@ function argPreview(args: string): string {
 
 /** The result line of a tool card. */
 function ToolResult({ entry }: { entry: Extract<Entry, { kind: 'tool' }> }): ReactElement {
-  if (entry.result === undefined) return h(Text, { dimColor: true }, '  running…')
+  const text = useContext(TextContext)
+  if (entry.result === undefined) return h(Text, { dimColor: true }, text.running)
   if (entry.isError === true) return h(Text, { color: 'red' }, `  ⎿ ${clip(entry.result)}`)
   return h(Text, { dimColor: true }, `  ⎿ ${clip(entry.result)}`)
 }
+
+/** Chrome text of the active language; English until {@link App} provides another. */
+const TextContext = createContext<UiText>(uiText('en'))
 
 /** One committed transcript row. */
 function EntryView({ entry }: { entry: Entry }): ReactElement {
@@ -71,6 +76,8 @@ export interface Suggestion {
 /** Props of the application root. */
 export interface AppProps {
   controller: Controller
+  /** Interface language of the fixed chrome text. */
+  locale: Locale
   /** Submit user text; slash lines are handled by the host. */
   onSubmit(text: string): void
   /** Interrupt the running turn. */
@@ -98,7 +105,7 @@ function PromptView({ buffer, dim }: { buffer: Buffer; dim: boolean }): ReactEle
  * @returns the Ink element tree.
  */
 export function App(props: AppProps): ReactElement {
-  const { controller, onSubmit, onInterrupt, slashCommands, completeFiles, status } = props
+  const { controller, onSubmit, onInterrupt, slashCommands, completeFiles, status, locale } = props
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot)
   const [buffer, setBuffer] = useState<Buffer>(EMPTY)
   const [suggestions, setSuggestions] = useState<readonly Suggestion[]>([])
@@ -245,7 +252,10 @@ export function App(props: AppProps): ReactElement {
   const live = state.live
   const { model, cwd } = status()
   const modal = state.approval !== undefined || state.question !== undefined || state.secret !== undefined || state.picker !== undefined
-  return h(Box, { flexDirection: 'column' },
+  const text = uiText(locale)
+  const stagedNote = state.attachments > 0 ? `  ·  ${text.imagesStaged(state.attachments)}` : ''
+  const phase = state.status === 'running' ? text.working : text.ready
+  return h(TextContext.Provider, { value: text }, h(Box, { flexDirection: 'column' },
     h(Static<Entry>, { key: state.epoch, items: [...state.entries], children: (entry: Entry) => h(EntryView, { key: entry.id, entry }) }),
     ...state.pending.map(entry => h(EntryView, { key: `pending-${entry.id}`, entry })),
     h(LiveView, { text: live.text, reasoning: live.reasoning }),
@@ -256,7 +266,7 @@ export function App(props: AppProps): ReactElement {
     h(PickerView, { picker: state.picker, index: pickerIndex }),
     modal ? null : h(PromptView, { buffer, dim: state.status === 'running' }),
     h(SuggestionsView, { suggestions: state.picker === undefined ? suggestions : [], selected }),
-    h(Text, { dimColor: true }, `${state.status === 'running' ? '⠿ working (Esc to interrupt)' : 'ready'}${state.attachments > 0 ? `  ·  ${state.attachments} image(s) staged` : ''}  ·  ${model}  ·  ${cwd}  ·  /help`))
+    h(Text, { dimColor: true }, `${phase}${stagedNote}  ·  ${model}  ·  ${cwd}  ·  /help`)))
 }
 
 /** In-flight reasoning and answer text that is not yet in the log. */
@@ -284,20 +294,22 @@ function TodoView({ todos }: { todos: readonly Todo[] }): ReactElement | null {
 
 /** The pending permission question. */
 function ApprovalView({ approval }: { approval: PendingApproval | undefined }): ReactElement | null {
+  const text = useContext(TextContext)
   if (approval === undefined) return null
   return h(Box, { borderStyle: 'round', borderColor: 'yellow', flexDirection: 'column', paddingX: 1 },
-    h(Text, { bold: true }, `Allow ${approval.toolName}?`),
+    h(Text, { bold: true }, text.allow(approval.toolName)),
     approval.reason === undefined ? null : h(Text, null, approval.reason),
-    h(Text, { dimColor: true }, '[y] allow once   [n] reject'))
+    h(Text, { dimColor: true }, text.allowKeys))
 }
 
 /** The masked secret prompt. */
 function SecretView({ secret, length }: { secret: SecretPrompt | undefined; length: number }): ReactElement | null {
+  const text = useContext(TextContext)
   if (secret === undefined) return null
   return h(Box, { borderStyle: 'round', borderColor: 'red', flexDirection: 'column', paddingX: 1 },
     h(Text, { bold: true }, secret.title),
     h(Text, null, '> ', '*'.repeat(length), h(Text, { inverse: true }, ' ')),
-    h(Text, { dimColor: true }, 'Enter save   Esc cancel   (input is hidden and never logged)'))
+    h(Text, { dimColor: true }, text.secretKeys))
 }
 
 /** Marker and checkbox text in front of one question option. */
@@ -309,7 +321,8 @@ function optionPrefix(question: PendingQuestion, index: number, selectedIndex: n
 
 /** The "Other" row of a question: a choice, or the free-text editor once chosen. */
 function OtherRow({ selected, custom }: { selected: boolean; custom: Buffer | undefined }): ReactElement {
-  if (custom === undefined) return h(Text, { inverse: selected }, `${selected ? '›' : ' '} Other… (type your own answer)`)
+  const text = useContext(TextContext)
+  if (custom === undefined) return h(Text, { inverse: selected }, `${selected ? '›' : ' '} ${text.other}`)
   return h(Text, null, '  > ', custom.text.slice(0, custom.cursor),
     h(Text, { inverse: true }, custom.text[custom.cursor] ?? ' '), custom.text.slice(custom.cursor + 1))
 }
@@ -322,13 +335,12 @@ function QuestionView(props: {
   custom: Buffer | undefined
 }): ReactElement | null {
   const { question, index, checked, custom } = props
+  const text = useContext(TextContext)
   if (question === undefined) return null
   const otherIndex = question.options.length
   const heading = [question.header, question.position].filter(Boolean).join('  ')
   const otherRow = h(OtherRow, { selected: index === otherIndex, custom })
-  const hint = question.multiSelect
-    ? '↑/↓ move   Space toggle   Enter confirm   Esc skip'
-    : '↑/↓ move   Enter select   Esc skip'
+  const hint = question.multiSelect ? text.questionKeysMulti : text.questionKeys
   return h(Box, { borderStyle: 'round', borderColor: 'blue', flexDirection: 'column', paddingX: 1 },
     h(Text, { bold: true }, heading, ' ', question.question),
     question.detail === undefined ? null : h(Text, { dimColor: true }, question.detail),
@@ -341,6 +353,7 @@ function QuestionView(props: {
 
 /** A modal list. */
 function PickerView({ picker, index }: { picker: Picker | undefined; index: number }): ReactElement | null {
+  const text = useContext(TextContext)
   if (picker === undefined) return null
   const first = Math.max(0, index - 7)
   return h(Box, { borderStyle: 'round', borderColor: 'magenta', flexDirection: 'column', paddingX: 1 },
@@ -350,7 +363,7 @@ function PickerView({ picker, index }: { picker: Picker | undefined; index: numb
       return h(Text, { key: item.value, inverse: at === index }, `${at === index ? '›' : ' '} ${item.label}`,
         item.detail === undefined ? '' : `  ${item.detail}`)
     }),
-    h(Text, { dimColor: true }, '↑/↓ move   Enter select   Esc cancel'))
+    h(Text, { dimColor: true }, text.pickerKeys))
 }
 
 /** Completion candidates under the prompt. */
