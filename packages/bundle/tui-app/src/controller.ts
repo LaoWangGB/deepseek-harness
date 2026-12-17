@@ -84,6 +84,8 @@ export interface ControllerState {
   readonly draft: { readonly text: string; readonly nonce: number } | undefined
   /** Latest todo list written by the model; empty when none. */
   readonly todos: readonly Todo[]
+  /** True while a child program owns the terminal; the interface draws nothing and reads no keys. */
+  readonly suspended: boolean
   /** Tool calls that have no result yet; shown outside the transcript because committed rows never change. */
   readonly pending: readonly Extract<Entry, { kind: 'tool' }>[]
   /** Number of images staged for the next prompt. */
@@ -97,7 +99,7 @@ export interface ControllerState {
 /** Store folding Session events and stream frames into {@link ControllerState}. */
 export class Controller {
   private state: ControllerState = {
-    entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, picker: undefined, question: undefined, secret: undefined, draft: undefined, todos: [], pending: [], attachments: 0, epoch: 0, turns: 0,
+    entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, picker: undefined, question: undefined, secret: undefined, draft: undefined, todos: [], pending: [], suspended: false, attachments: 0, epoch: 0, turns: 0,
   }
 
   private nextId = 1
@@ -141,6 +143,14 @@ export class Controller {
   /** Forget the transcript and per-Session state when the Session changes. */
   reset(): void {
     this.set({ entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, question: undefined, secret: undefined, todos: [], pending: [], turns: 0, epoch: this.state.epoch + 1 })
+  }
+
+  /**
+   * Hand the terminal to a child program, or take it back.
+   * @param suspended - true while the child runs.
+   */
+  setSuspended(suspended: boolean): void {
+    this.set({ suspended })
   }
 
   /**

@@ -247,12 +247,13 @@ export function App(props: AppProps): ReactElement {
       setBuffer(EMPTY)
       onSubmit(text)
     }
-  })
+  }, { isActive: !state.suspended })
 
   const live = state.live
   const { model, cwd } = status()
   const modal = state.approval !== undefined || state.question !== undefined || state.secret !== undefined || state.picker !== undefined
   const text = uiText(locale)
+  if (state.suspended) return h(Text, null, '')
   const stagedNote = state.attachments > 0 ? `  ·  ${text.imagesStaged(state.attachments)}` : ''
   const phase = state.status === 'running' ? text.working : text.ready
   return h(TextContext.Provider, { value: text }, h(Box, { flexDirection: 'column' },

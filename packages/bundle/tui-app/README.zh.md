@@ -79,6 +79,7 @@ dsh --profile tui --lang zh            # interface language: en or zh (default f
 | `/plugin add\|remove\|ls …` | 对本配置文件运行包管理操作；重启后生效 |
 | `/feedback [up\|down [备注]\|clear]`、`/quote [n]` | 给最近的回答打分；把之前的消息引用到输入框 |
 | `/export log [文件]` | 把原始会话日志保存为 JSON 行 |
+| `/shell` | 在工作目录打开交互式 shell；`exit` 返回应用 |
 | `/status`、`/plugins` | 显示模型、推理强度、权限、目录和密钥状态；列出已加载的插件（用 `dsh plugin` 修改） |
 | `/clear`、`/session`、`/interrupt`、`/exit` | 清屏、打印会话 id、中断、退出 |
 
@@ -116,7 +117,7 @@ dsh --profile tui --lang zh            # interface language: en or zh (default f
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 暂不支持：浏览器面板、交互式终端面板（只有一次性的 `!` 命令）、带排版的 Office 和 PDF 预览（`/open` 只显示其中的文字）、远程执行主机和设备中心、DeepSeek 聊天导入，以及 Web 的推荐卡片。
+- 暂不支持：浏览器面板、带排版的 Office 和 PDF 预览（`/open` 只显示其中的文字）、远程执行主机和设备中心、DeepSeek 聊天导入，以及 Web 的推荐卡片。
 - 仅当提供方公布模型目录时，`/model` 才会列出模型；否则使用 `/model <id>`。
 - `--lang zh` 会翻译固定的界面文字和内置命令摘要；插件命令摘要、提示和错误信息仍为英文。
 

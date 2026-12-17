@@ -401,6 +401,26 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
       controller.setAttachments(0)
       return dropped
     },
+    shell: async () => {
+      controller.setSuspended(true)
+      // One frame lets the interface release raw mode and the input stream before the child reads them.
+      await new Promise<void>((done) => { setTimeout(done, 100) })
+      try {
+        await new Promise<void>((done, fail) => {
+          const shell = process.env.SHELL ?? '/bin/sh'
+          // Without job control the shell stays in this process group, so the terminal is still ours when it exits.
+          const args = /(?:^|\/)(?:bash|zsh|sh|dash|ksh)$/.test(shell) ? ['-i', '+m'] : []
+          // The interface released raw mode; pausing stdin stops this process from competing with the shell for input.
+          process.stdin.pause()
+          const child = spawn(shell, args, { cwd, stdio: 'inherit' })
+          process.stdout.write('\nShell opened by dsh. Type exit to return.\n')
+          child.on('error', fail)
+          child.on('close', () => { done() })
+        })
+      } finally {
+        controller.setSuspended(false)
+      }
+    },
     runShell: command => runShellCommand(command, cwd),
     statusLines: async () => {
       const agent = live()

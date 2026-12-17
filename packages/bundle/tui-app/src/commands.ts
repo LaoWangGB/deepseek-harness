@@ -84,6 +84,8 @@ export interface CommandHost {
   pluginCommand(args: readonly string[]): Promise<readonly string[]>
   /** Run the words after `/feedback`; resolves to the lines to show. */
   feedback(line: string): Promise<readonly string[]>
+  /** Run an interactive shell in the working directory until it exits. */
+  shell(): Promise<void>
   /** Names of the staged images. */
   stagedImages(): readonly string[]
   /** One line per plugin the loader reports for this process. */
@@ -307,6 +309,13 @@ export const COMMANDS: readonly SlashCommand[] = [
     run: (host, args) => {
       host.feedback(args).then((lines) => { host.notice(lines.join('\n')) })
         .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  {
+    name: 'shell',
+    summary: 'open an interactive shell in the working directory; exit returns here',
+    run: (host) => {
+      host.shell().catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
     },
   },
   {
