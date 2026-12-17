@@ -65,7 +65,7 @@ dsh --profile tui --permission-mode workspace-write --approval-policy ask
 | `/permissions [预设]`、`/approvals ask\|never` | 查看或设置权限预设与审批策略 |
 | `/resume`、`/new` | 切换到本目录的历史会话，或新建会话 |
 | `/fork`、`/rewind` | 在最近完成的回合处分叉出新会话；或回到某条历史提示词之前，并把该提示词放回输入框 |
-| `/schedule [add in\|every\|daily …]`、`/schedule pause\|resume\|run\|rm <id>` | 向本会话投递的定时提示词 |
+| `/schedule [add in\|every\|daily\|weekly\|cron …]`、`/schedule pause\|resume\|run\|rm <id>` | 向本会话投递的定时提示词 |
 | `/rename <标题>`、`/export [文件]` | 设置会话标题；把对话保存为 Markdown |
 | `/agents`、`/jobs [kill <id>]` | 列出子代理；列出或停止后台任务 |
 | `/login`、`/login status`、`/logout` | 保存、查看或清除 API 密钥（输入隐藏） |
@@ -105,7 +105,7 @@ dsh --profile tui --permission-mode workspace-write --approval-policy ask
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 暂不支持：插件管理（请用 `dsh plugin`）、图片附件、每周/cron 形式的定时、设置页、远程执行主机，以及其他仅 Web 提供的面板。
+- 暂不支持：插件管理（请用 `dsh plugin`）、图片附件、设置页、远程执行主机，以及其他仅 Web 提供的面板。
 - 仅当提供方公布模型目录时，`/model` 才会列出模型；否则使用 `/model <id>`。
 - 本包还没有 locale 文件，文本只有英文。
 

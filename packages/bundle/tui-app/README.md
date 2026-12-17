@@ -65,7 +65,7 @@ The app needs an interactive terminal. Scripts use `--profile headless`.
 | `/permissions [preset]`, `/approvals ask\|never` | Show or set the permission preset and approval policy |
 | `/resume`, `/new` | Switch to an earlier Session of this directory, or start a new one |
 | `/fork`, `/rewind` | Branch into a new Session at the latest finished turn; or go back before an earlier prompt, with that prompt returned to the input |
-| `/schedule [add in\|every\|daily …]`, `/schedule pause\|resume\|run\|rm <id>` | Timed prompts delivered to this Session |
+| `/schedule [add in\|every\|daily\|weekly\|cron …]`, `/schedule pause\|resume\|run\|rm <id>` | Timed prompts delivered to this Session |
 | `/rename <title>`, `/export [file]` | Set the Session title; save the transcript as Markdown |
 | `/agents`, `/jobs [kill <id>]` | List subagents; list or stop background jobs |
 | `/login`, `/login status`, `/logout` | Store, inspect, or remove the API key (hidden input) |
@@ -105,7 +105,7 @@ The runner adds nothing to the request prefix. Mounting `tool-ask-user` adds its
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Not available: plugin management (use `dsh plugin`), image attachments, weekly/cron schedule timing, settings pages, remote execution hosts, and the other Web-only panels.
+- Not available: plugin management (use `dsh plugin`), image attachments, settings pages, remote execution hosts, and the other Web-only panels.
 - `/model` lists models only when the provider advertises a catalog; otherwise use `/model <id>`.
 - The package has no locale files yet; its text is English only.
 

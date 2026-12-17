@@ -92,8 +92,8 @@ export const COMMANDS: readonly SlashCommand[] = [
   {
     name: 'agents',
     summary: 'list subagents of this Session',
-    run: host => {
-      void host.listAgents().then(lines => { host.notice(lines.length === 0 ? 'No subagents.' : lines.join('\n')) })
+    run: (host) => {
+      void host.listAgents().then((lines) => { host.notice(lines.length === 0 ? 'No subagents.' : lines.join('\n')) })
         .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
     },
   },
@@ -109,7 +109,7 @@ export const COMMANDS: readonly SlashCommand[] = [
     name: 'export',
     summary: 'save the transcript as Markdown: /export [file]',
     run: (host, args) => {
-      void host.exportTranscript(args.trim()).then(file => { host.notice(`Saved ${file}`) })
+      void host.exportTranscript(args.trim()).then((file) => { host.notice(`Saved ${file}`) })
         .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
     },
   },
@@ -118,37 +118,37 @@ export const COMMANDS: readonly SlashCommand[] = [
     summary: 'store the DeepSeek API key (hidden input); /login status shows its state',
     run: (host, args) => {
       if (args.trim() !== 'status') { host.login(); return }
-      void host.loginStatus().then(text => { host.notice(text) })
+      void host.loginStatus().then((text) => { host.notice(text) })
         .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
     },
   },
   {
     name: 'logout',
     summary: 'remove the stored DeepSeek API key',
-    run: host => {
-      void host.logout().then(text => { host.notice(text) })
+    run: (host) => {
+      void host.logout().then((text) => { host.notice(text) })
         .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
     },
   },
   {
     name: 'schedule',
-    summary: 'timed prompts: /schedule [add in|every|daily …] [pause|resume|run|rm <id>]',
+    summary: 'timed prompts: /schedule [add in|every|daily|weekly|cron …] [pause|resume|run|rm <id>]',
     run: (host, args) => {
       const [verb = '', ...rest] = args.trim().split(/\s+/)
       const fail = (error: unknown): void => { host.notice(error instanceof Error ? error.message : String(error), 'error') }
-      if (verb === 'add') { host.scheduleAdd(rest.join(' ')).then(text => { host.notice(text) }).catch(fail); return }
+      if (verb === 'add') { host.scheduleAdd(rest.join(' ')).then((text) => { host.notice(text) }).catch(fail); return }
       if ((verb === 'pause' || verb === 'resume' || verb === 'rm' || verb === 'run') && rest[0] !== undefined) {
-        host.scheduleChange(verb, rest[0]).then(text => { host.notice(text) }).catch(fail)
+        host.scheduleChange(verb, rest[0]).then((text) => { host.notice(text) }).catch(fail)
         return
       }
-      if (verb !== '' && verb !== 'list') throw new Error('usage: /schedule [list] | add <in|every|daily> <when> <prompt> | pause|resume|run|rm <id>')
-      host.scheduleList().then(lines => { host.notice(lines.length === 0 ? 'No scheduled tasks.' : lines.join('\n')) }).catch(fail)
+      if (verb !== '' && verb !== 'list') throw new Error('usage: /schedule [list] | add <in|every|daily|weekly|cron> <when> <prompt> | pause|resume|run|rm <id>')
+      host.scheduleList().then((lines) => { host.notice(lines.length === 0 ? 'No scheduled tasks.' : lines.join('\n')) }).catch(fail)
     },
   },
-  { name: 'fork', summary: 'branch into a new Session at the latest finished turn', run: host => { host.fork() } },
-  { name: 'rewind', summary: 'go back before an earlier prompt in a new Session', run: host => { host.rewind() } },
-  { name: 'resume', summary: 'switch to an earlier Session of this directory', run: host => { host.pickSession() } },
-  { name: 'new', summary: 'start a new Session', run: host => { host.newSession() } },
+  { name: 'fork', summary: 'branch into a new Session at the latest finished turn', run: (host) => { host.fork() } },
+  { name: 'rewind', summary: 'go back before an earlier prompt in a new Session', run: (host) => { host.rewind() } },
+  { name: 'resume', summary: 'switch to an earlier Session of this directory', run: (host) => { host.pickSession() } },
+  { name: 'new', summary: 'start a new Session', run: (host) => { host.newSession() } },
   { name: 'interrupt', summary: 'stop the running turn', run: host => host.interrupt() },
   {
     name: 'permissions',
