@@ -69,9 +69,11 @@ The app needs an interactive terminal. Scripts use `--profile headless`.
 | `/rename <title>`, `/export [file]` | Set the Session title; save the transcript as Markdown |
 | `/agents`, `/jobs [kill <id>]` | List subagents; list or stop background jobs |
 | `/login`, `/login status`, `/logout` | Store, inspect, or remove the API key (hidden input) |
+| `/image <path>`, `/image clear` | Stage a PNG, JPEG, WebP, or GIF for the next prompt; drop staged images |
+| `/status`, `/plugins` | Show model, effort, permissions, directory, and key state; list loaded plugins (change them with `dsh plugin`) |
 | `/clear`, `/session`, `/interrupt`, `/exit` | Clear the screen, print the Session id, interrupt, quit |
 
-Commands registered by other plugins, such as `/goal`, `/plan`, and `/compact`, run through the commands service and appear in completion and `/help`. The model's todo list shows above the prompt.
+A line starting with `!` runs a shell command in the working directory with your own authority, outside the model and its sandbox; the output appears in the transcript only. Commands registered by other plugins, such as `/goal`, `/plan`, and `/compact`, run through the commands service and appear in completion and `/help`. The model's todo list shows above the prompt.
 
 -----
 
@@ -105,7 +107,7 @@ The runner adds nothing to the request prefix. Mounting `tool-ask-user` adds its
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Not available: plugin management (use `dsh plugin`), image attachments, settings pages, remote execution hosts, and the other Web-only panels.
+- Not available: installing or removing plugins from inside the app (use `dsh plugin`), editable settings pages, remote execution hosts, and the browser and other Web-only panels.
 - `/model` lists models only when the provider advertises a catalog; otherwise use `/model <id>`.
 - The package has no locale files yet; its text is English only.
 

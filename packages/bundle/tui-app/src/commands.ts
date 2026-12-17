@@ -46,6 +46,18 @@ export interface CommandHost {
   scheduleAdd(text: string): Promise<string>
   /** Pause, resume, delete, or run a task now. */
   scheduleChange(action: 'pause' | 'resume' | 'rm' | 'run', id: string): Promise<string>
+  /** Stage an image file for the next prompt; returns a confirmation line. */
+  attachImage(path: string): Promise<string>
+  /** Drop every staged image; returns how many were dropped. */
+  clearImages(): number
+  /** Run a shell command typed by the user, outside the model and its sandbox; resolves to the combined output. */
+  runShell(command: string): Promise<string>
+  /** Settings summary: model, effort, permission preset, approval policy, directory, key source. */
+  statusLines(): Promise<readonly string[]>
+  /** Names of the staged images. */
+  stagedImages(): readonly string[]
+  /** One line per plugin the loader reports for this process. */
+  listPlugins(): readonly string[]
   /** Continue in a new Session that keeps everything through the latest finished turn. */
   fork(): void
   /** Pick an earlier prompt; continue in a new Session cut before it, with the prompt back in the input. */
@@ -143,6 +155,37 @@ export const COMMANDS: readonly SlashCommand[] = [
       }
       if (verb !== '' && verb !== 'list') throw new Error('usage: /schedule [list] | add <in|every|daily|weekly|cron> <when> <prompt> | pause|resume|run|rm <id>')
       host.scheduleList().then((lines) => { host.notice(lines.length === 0 ? 'No scheduled tasks.' : lines.join('\n')) }).catch(fail)
+    },
+  },
+  {
+    name: 'image',
+    summary: 'attach an image to the next prompt: /image <path> | /image clear',
+    run: (host, args) => {
+      const arg = args.trim()
+      if (arg === 'clear') { host.notice(`Dropped ${host.clearImages()} staged image(s).`); return }
+      if (arg === '') {
+        const names = host.stagedImages()
+        host.notice(names.length === 0 ? 'No staged images. Usage: /image <path>' : `Staged: ${names.join(', ')}`)
+        return
+      }
+      host.attachImage(arg).then((text) => { host.notice(text) })
+        .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  {
+    name: 'status',
+    summary: 'show model, effort, permissions, approval policy, directory, and key source',
+    run: (host) => {
+      host.statusLines().then((lines) => { host.notice(lines.join('\n')) })
+        .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  {
+    name: 'plugins',
+    summary: 'list the plugins loaded in this process (install or remove with `dsh plugin`)',
+    run: (host) => {
+      const lines = host.listPlugins()
+      host.notice(lines.length === 0 ? 'No plugin list is available.' : lines.join('\n'))
     },
   },
   { name: 'fork', summary: 'branch into a new Session at the latest finished turn', run: (host) => { host.fork() } },

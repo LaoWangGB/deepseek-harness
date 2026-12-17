@@ -7,9 +7,10 @@
  * @module @deepseek-ai/dsh-tui
  */
 
+import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { writeFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { readFile, writeFile } from 'node:fs/promises'
+import { basename, extname, resolve } from 'node:path'
 import { createElement } from 'react'
 import { render } from 'ink'
 import type { Context } from '@deepseek-ai/cordis'
@@ -34,6 +35,7 @@ import { ScheduleId } from '@deepseek-ai/dsh-schedule'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-subagent'
 import type {} from '@deepseek-ai/dsh-session-title'
+import type { ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment/types'
 import type { AskUserQuestionAnswerItem } from '@deepseek-ai/dsh-user-questions'
 import { formatFileMention } from '@deepseek-ai/dsh-file-reference'
 import type {} from './startup.ts'
@@ -103,6 +105,40 @@ const API_KEY_REF = 'DEEPSEEK_API_KEY'
 /** Short label for the Session picker. */
 function when(createdAt: number): string {
   return new Date(createdAt).toLocaleString()
+}
+
+/** Longest shell output kept for display, in characters. */
+const SHELL_OUTPUT_LIMIT = 20_000
+/** Time a `!` command may run before it is killed, in milliseconds. */
+const SHELL_TIMEOUT_MS = 60_000
+
+/**
+ * Run a user-typed shell command with the user's own authority, outside the model and the product sandbox.
+ * @param command - shell command line.
+ * @param cwd - working directory.
+ * @returns combined stdout and stderr, clipped, followed by a nonzero exit code when there is one.
+ */
+function runShellCommand(command: string, cwd: string): Promise<string> {
+  return new Promise((resolveOutput, reject) => {
+    const child = spawn(command, { cwd, shell: true, timeout: SHELL_TIMEOUT_MS, stdio: ['ignore', 'pipe', 'pipe'] })
+    let output = ''
+    const collect = (chunk: Buffer): void => { if (output.length < SHELL_OUTPUT_LIMIT) output += chunk.toString('utf8') }
+    child.stdout.on('data', collect)
+    child.stderr.on('data', collect)
+    child.on('error', reject)
+    child.on('close', (code, signal) => {
+      const clipped = output.length >= SHELL_OUTPUT_LIMIT ? `${output.slice(0, SHELL_OUTPUT_LIMIT)}\n… output clipped` : output
+      let tail = ''
+      if (signal !== null) tail = `\n[killed by ${signal}]`
+      else if (code !== 0) tail = `\n[exit ${code}]`
+      resolveOutput(`${clipped.trimEnd()}${tail}`.trim() || '(no output)')
+    })
+  })
+}
+
+/** Image file extensions accepted by `/image`. */
+const IMAGE_TYPES: Readonly<Record<string, ImageMediaType>> = {
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
 }
 
 /**
@@ -277,6 +313,7 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
     return schedule
   }
 
+  const stagedImages: ImageAttachmentRef[] = []
   const host: CommandHost = {
     notice: (text, level) => { controller.notice(text, level) },
     clear: () => { controller.clear() },
@@ -294,6 +331,47 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
       controller.notice(`approval policy: ${policy}`)
     },
     permissionModes: () => permissions?.names ?? [],
+    attachImage: async (path) => {
+      const store = ctx.get('attachments')
+      if (store === undefined) throw new Error('no attachment store is composed in this profile')
+      const file = resolve(cwd, path.replace(/^["']|["']$/g, ''))
+      const mediaType = IMAGE_TYPES[extname(file).toLowerCase()]
+      if (mediaType === undefined) throw new Error(`unsupported image type; use ${Object.keys(IMAGE_TYPES).join(', ')}`)
+      const [ref] = await store.saveImages([{ data: await readFile(file), mediaType, name: basename(file) }])
+      if (ref === undefined) throw new Error('the attachment store returned no reference')
+      stagedImages.push(ref)
+      controller.setAttachments(stagedImages.length)
+      return `Staged ${ref.name ?? basename(file)} (${ref.width}x${ref.height}, ${ref.bytes} bytes); it goes with your next prompt.`
+    },
+    clearImages: () => {
+      const dropped = stagedImages.length
+      stagedImages.length = 0
+      controller.setAttachments(0)
+      return dropped
+    },
+    runShell: command => runShellCommand(command, cwd),
+    statusLines: async () => {
+      const agent = live()
+      const model = agent.model.current() ?? selection
+      const credentials = ctx.get('credentials')
+      let key = 'credentials not composed'
+      if (credentials !== undefined) key = (await credentials.describe(credentialRef(API_KEY_REF))).configured ? 'API key set' : 'no API key'
+      return [
+        `session      ${agent.session.id}`,
+        `model        ${model.model}  (${model.provider})`,
+        `effort       ${model.reasoningEffort ?? 'default'}`,
+        `permissions  ${permissions === undefined ? 'unavailable' : permissions.current(agent.session)}`,
+        `directory    ${cwd}`,
+        `credentials  ${key}`,
+      ]
+    },
+    stagedImages: () => stagedImages.map(ref => ref.name ?? ref.attachmentId),
+    listPlugins: () => {
+      const loader = ctx.get('loader')
+      if (loader === undefined) return []
+      return [...loader.entries()].filter(entry => entry.options.group !== true && entry.options.name !== undefined)
+        .map(entry => `${entry.disabled ? '○' : '●'} ${entry.options.name}${entry.disabled ? '  (disabled)' : ''}`)
+    },
     selectModel: (id) => {
       const llm = ctx.get('llm')
       if (llm === undefined) throw new Error('no model catalog is composed in this profile')
@@ -472,6 +550,14 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
     return true
   }
   const submit = (text: string): void => {
+    if (text.startsWith('!')) {
+      const command = text.slice(1).trim()
+      if (command === '') { controller.notice('usage: !<shell command>', 'error'); return }
+      controller.notice(`$ ${command}`)
+      host.runShell(command).then((output) => { controller.notice(output) })
+        .catch((error: unknown) => { controller.notice(error instanceof Error ? error.message : String(error), 'error') })
+      return
+    }
     if (text.startsWith('/')) {
       if (runSlash(host, text)) return
       runPluginCommand(text).then((handled) => {
@@ -479,7 +565,9 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
       }).catch((error: unknown) => { controller.notice(error instanceof Error ? error.message : String(error), 'error') })
       return
     }
-    live().followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }))
+    const images = stagedImages.splice(0).map(attachment => ({ type: 'image' as const, attachment }))
+    controller.setAttachments(0)
+    live().followup(createUserMessage({ content: [...images, { type: 'text', text }], source: { kind: 'user' } }))
   }
   const completeFiles = async (query: string, quoted: boolean, signal: AbortSignal): Promise<readonly Suggestion[]> => {
     const files = ctx.get('fileReferences')
@@ -495,7 +583,7 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
 
   const app = render(createElement(App, {
     controller, onSubmit: submit, onInterrupt: host.interrupt, slashCommands, completeFiles,
-    status: () => ({ model: current?.model.current()?.model ?? selection.model, cwd }),
+    status: () => ({ model: current?.model.current()?.model ?? selection.model, cwd, images: stagedImages.length }),
   }), { exitOnCtrlC: false })
   quit = () => { app.unmount() }
   if (config.prompt !== undefined) submit(config.prompt)

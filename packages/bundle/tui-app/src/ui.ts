@@ -255,7 +255,7 @@ export function App(props: AppProps): ReactElement {
     h(PickerView, { picker: state.picker, index: pickerIndex }),
     modal ? null : h(PromptView, { buffer, dim: state.status === 'running' }),
     h(SuggestionsView, { suggestions: state.picker === undefined ? suggestions : [], selected }),
-    h(Text, { dimColor: true }, `${state.status === 'running' ? '⠿ working (Esc to interrupt)' : 'ready'}  ·  ${model}  ·  ${cwd}  ·  /help`))
+    h(Text, { dimColor: true }, `${state.status === 'running' ? '⠿ working (Esc to interrupt)' : 'ready'}${state.attachments > 0 ? `  ·  ${state.attachments} image(s) staged` : ''}  ·  ${model}  ·  ${cwd}  ·  /help`))
 }
 
 /** In-flight reasoning and answer text that is not yet in the log. */

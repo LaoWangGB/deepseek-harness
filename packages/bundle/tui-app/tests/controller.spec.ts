@@ -114,6 +114,14 @@ describe('Controller', () => {
   })
 })
 
+describe('Controller images', () => {
+  it('shows image blocks of a user message as a marker line', () => {
+    const c = new Controller()
+    c.applyEvent(ev('user/message', { content: [{ type: 'image', attachment: { name: 'a.png' } }, ...text('what is this')], source: { kind: 'user' } }))
+    expect(c.snapshot().entries[0]).toMatchObject({ kind: 'user', text: '[image: a.png]\nwhat is this' })
+  })
+})
+
 describe('runSlash', () => {
   function host(): CommandHost & { notices: string[] } {
     const notices: string[] = []
@@ -126,8 +134,20 @@ describe('runSlash', () => {
       setApprovalPolicy: vi.fn(),
       permissionModes: () => ['read-only', 'workspace-write'],
       fork: vi.fn(), rewind: vi.fn(), scheduleList: async () => ['t1  active  Daily  next soon'], scheduleAdd: async () => 'Scheduled t1', scheduleChange: async (a, id) => `${a} ${id}`, login: vi.fn(), loginStatus: async () => 'API key set (store)', logout: async () => 'Stored API key removed.', listAgents: async () => ['a  running  s1'], renameSession: vi.fn(), exportTranscript: async () => '/tmp/x.md', selectEffort: vi.fn(), listJobs: () => [], killJob: vi.fn(), remoteCommands: () => [{ name: 'goal', summary: 'set a goal' }], selectModel: vi.fn(), pickSession: vi.fn(), newSession: vi.fn(),
+      attachImage: async p => `Staged ${p}`, clearImages: () => 2, stagedImages: () => ['a.png'], listPlugins: () => ['● p'], runShell: async () => 'out', statusLines: async () => ['model  m'],
     }
   }
+
+  it('stages, lists, and clears images and lists plugins', async () => {
+    const h = host()
+    runSlash(h, '/image')
+    runSlash(h, '/image clear')
+    runSlash(h, '/image shot.png')
+    runSlash(h, '/plugins')
+    runSlash(h, '/status')
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(h.notices).toEqual(['Staged: a.png', 'Dropped 2 staged image(s).', '● p', 'Staged shot.png', 'model  m'])
+  })
 
   it('runs known commands and aliases', () => {
     const h = host()

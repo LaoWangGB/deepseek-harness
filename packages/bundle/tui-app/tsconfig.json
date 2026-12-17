@@ -82,6 +82,9 @@
     },
     {
       "path": "../../todo/tool-todo"
+    },
+    {
+      "path": "../../attachment/attachment"
     }
   ]
 }

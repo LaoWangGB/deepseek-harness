@@ -84,6 +84,8 @@ export interface ControllerState {
   readonly draft: { readonly text: string; readonly nonce: number } | undefined
   /** Latest todo list written by the model; empty when none. */
   readonly todos: readonly Todo[]
+  /** Number of images staged for the next prompt. */
+  readonly attachments: number
   /** Increments when the transcript is replaced, so the renderer reprints it. */
   readonly epoch: number
   /** Input tokens of the latest request, when the provider reported usage. */
@@ -93,7 +95,7 @@ export interface ControllerState {
 /** Store folding Session events and stream frames into {@link ControllerState}. */
 export class Controller {
   private state: ControllerState = {
-    entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, picker: undefined, question: undefined, secret: undefined, draft: undefined, todos: [], epoch: 0, turns: 0,
+    entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, picker: undefined, question: undefined, secret: undefined, draft: undefined, todos: [], attachments: 0, epoch: 0, turns: 0,
   }
 
   private nextId = 1
@@ -137,6 +139,14 @@ export class Controller {
   /** Forget the transcript and per-Session state when the Session changes. */
   reset(): void {
     this.set({ entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, question: undefined, secret: undefined, todos: [], turns: 0, epoch: this.state.epoch + 1 })
+  }
+
+  /**
+   * Show how many images are staged for the next prompt.
+   * @param count - staged image count.
+   */
+  setAttachments(count: number): void {
+    this.set({ attachments: count })
   }
 
   /**
@@ -189,7 +199,8 @@ export class Controller {
       case 'user/message': {
         // Injected context (skills, runtime facts) is model-visible but not conversation the user typed.
         if (event.data.source.kind !== 'user') return
-        const text = extractTextContent(event.data.content)
+        const images = event.data.content.flatMap(block => (block.type === 'image' ? [`[image: ${block.attachment.name ?? 'image'}]`] : []))
+        const text = [...images, extractTextContent(event.data.content)].filter(part => part !== '').join('\n')
         if (text !== '') this.set({ entries: [...entries, { kind: 'user', id: this.nextId++, text }] })
         return
       }

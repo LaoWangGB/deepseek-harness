@@ -69,9 +69,11 @@ dsh --profile tui --permission-mode workspace-write --approval-policy ask
 | `/rename <标题>`、`/export [文件]` | 设置会话标题；把对话保存为 Markdown |
 | `/agents`、`/jobs [kill <id>]` | 列出子代理；列出或停止后台任务 |
 | `/login`、`/login status`、`/logout` | 保存、查看或清除 API 密钥（输入隐藏） |
+| `/image <路径>`、`/image clear` | 为下一条提示词暂存 PNG、JPEG、WebP 或 GIF；丢弃已暂存的图片 |
+| `/status`、`/plugins` | 显示模型、推理强度、权限、目录和密钥状态；列出已加载的插件（用 `dsh plugin` 修改） |
 | `/clear`、`/session`、`/interrupt`、`/exit` | 清屏、打印会话 id、中断、退出 |
 
-其他插件注册的命令（如 `/goal`、`/plan`、`/compact`）通过 commands 服务执行，并出现在补全和 `/help` 中。模型的待办列表显示在输入框上方。
+以 `!` 开头的行会在工作目录中以你自己的权限运行 shell 命令，不经过模型及其沙箱，输出只显示在对话里。其他插件注册的命令（如 `/goal`、`/plan`、`/compact`）通过 commands 服务执行，并出现在补全和 `/help` 中。模型的待办列表显示在输入框上方。
 
 -----
 
@@ -105,7 +107,7 @@ dsh --profile tui --permission-mode workspace-write --approval-policy ask
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 暂不支持：插件管理（请用 `dsh plugin`）、图片附件、设置页、远程执行主机，以及其他仅 Web 提供的面板。
+- 暂不支持：在应用内安装或移除插件（请用 `dsh plugin`）、可编辑的设置页、远程执行主机，以及浏览器等其他仅 Web 提供的面板。
 - 仅当提供方公布模型目录时，`/model` 才会列出模型；否则使用 `/model <id>`。
 - 本包还没有 locale 文件，文本只有英文。
 
