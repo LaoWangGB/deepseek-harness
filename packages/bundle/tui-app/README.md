@@ -72,7 +72,7 @@ The app needs an interactive terminal. Scripts use `--profile headless`.
 | `/login`, `/login status`, `/logout` | Store, inspect, or remove the API key (hidden input) |
 | `/image <path>`, `/image clear` | Stage a PNG, JPEG, WebP, or GIF for the next prompt; drop staged images |
 | `/diff [n]` | List the files changed in the latest turn, or show the diff of file `n` |
-| `/files [path]`, `/open <path> [line]` | List a directory; preview a text file 200 lines at a time |
+| `/files [path]`, `/open <path> [line]` | List a directory; preview a text, PDF (needs `pdftotext`), or docx, pptx, xlsx file (needs `unzip`) as text, 200 lines at a time |
 | `/stats`, `/outline`, `/trajectory [turn]`, `/team [on\|off]` | Session totals; first prompt and answer of every turn; timed event ledger; Agent Team task board |
 | `/settings [entry]`, `/settings set <entry> <path> <value>`, `/settings unset <entry> <path>` | View or edit plugin settings live; secrets are refused (use `/login`) |
 | `/mcp [add <name> <command…\|url>\|rm\|restart\|signout <name>]` | List, add, remove, restart, or sign out MCP servers |
@@ -116,7 +116,7 @@ The runner adds nothing to the request prefix. Mounting `tool-ask-user` adds its
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Not available: the browser panel, an interactive terminal panel (only one-shot `!` commands), Office and PDF previews, remote execution hosts and device hub, DeepSeek chat import, and the Web recommendation cards.
+- Not available: the browser panel, an interactive terminal panel (only one-shot `!` commands), rendered Office and PDF previews (`/open` shows their text only), remote execution hosts and device hub, DeepSeek chat import, and the Web recommendation cards.
 - `/model` lists models only when the provider advertises a catalog; otherwise use `/model <id>`.
 - `--lang zh` translates the fixed interface text and the built-in command summaries; plugin command summaries, notices, and error messages stay English.
 

@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { formatSize, listDirectory, PREVIEW_LINES, previewFile } from '../src/files.ts'
+import { extractDocumentText, formatSize, listDirectory, PREVIEW_LINES, previewFile } from '../src/files.ts'
 
 let dir = ''
 beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'tui-files-')) })
@@ -41,12 +41,20 @@ describe('previewFile', () => {
   it('refuses directories, binary content, binary extensions, and out-of-range lines', async () => {
     await mkdir(join(dir, 'd'))
     await writeFile(join(dir, 'z.dat'), Buffer.from([1, 0, 2]))
-    await writeFile(join(dir, 'x.pdf'), 'x')
+    await writeFile(join(dir, 'x.zip'), 'x')
     await writeFile(join(dir, 'one.txt'), 'a\nb')
     await expect(previewFile(dir, 'd', 1)).rejects.toThrow('is a directory')
     await expect(previewFile(dir, 'z.dat', 1)).rejects.toThrow('not a text file')
-    await expect(previewFile(dir, 'x.pdf', 1)).rejects.toThrow('not a text file')
+    await expect(previewFile(dir, 'x.zip', 1)).rejects.toThrow('not a text file')
     await expect(previewFile(dir, 'one.txt', 9)).rejects.toThrow('2 line(s)')
+  })
+})
+
+describe('extractDocumentText', () => {
+  it('ignores other extensions and names a missing document tool', async () => {
+    expect(await extractDocumentText('/x/a.txt')).toBeUndefined()
+    await writeFile(join(dir, 'bad.docx'), 'not a zip')
+    await expect(extractDocumentText(join(dir, 'bad.docx'))).rejects.toThrow()
   })
 })
 
