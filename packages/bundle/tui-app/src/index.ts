@@ -24,10 +24,12 @@ import type {} from '@deepseek-ai/cordis-plugin-loader'
 import type {} from '@deepseek-ai/dsh-cmdline'
 import type {} from '@deepseek-ai/dsh-session-query'
 import type {} from '@deepseek-ai/dsh-permission-presets'
+import type {} from '@deepseek-ai/dsh-commands'
+import type { AskUserQuestionAnswerItem } from '@deepseek-ai/dsh-user-questions'
 import { formatFileMention } from '@deepseek-ai/dsh-file-reference'
 import type {} from './startup.ts'
 import { Controller } from './controller.ts'
-import { runSlash, type CommandHost } from './commands.ts'
+import { COMMANDS, runSlash, type CommandHost } from './commands.ts'
 import { App, type Suggestion } from './ui.ts'
 
 /** Stable Cordis plugin name. */
@@ -138,7 +140,7 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
     current = agent
     controller.reset()
     controller.replay(agent)
-    const stops = [
+    const stops: (() => void)[] = [
       ctx.on('session/event', (session, event) => { if (session === agent.session) controller.applyEvent(event) }),
       ctx.on('agent/assistant-stream', ({ agent: subject, frame }) => { if (subject === agent) controller.applyFrame(frame) }),
       // One terminal answerer for the shown Agent: the keyboard decides.
@@ -160,6 +162,35 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
         })
       }),
     ]
+    stops.push(ctx.on('user-questions/request', async (request, next) => {
+      if (request.agent !== agent) return next()
+      const answers: AskUserQuestionAnswerItem[] = []
+      try {
+        for (const [index, item] of request.questions.entries()) {
+          request.signal?.throwIfAborted()
+          const reply = await new Promise<{ selected: string[]; custom?: string } | undefined>((resolve, reject) => {
+            const onAbort = (): void => { controller.setQuestion(undefined); reject(request.signal?.reason) }
+            request.signal?.addEventListener('abort', onAbort, { once: true })
+            controller.setQuestion({
+              header: item.header, question: item.question, detail: item.detail,
+              options: item.options ?? [], multiSelect: item.multiSelect === true,
+              position: request.questions.length > 1 ? `${index + 1}/${request.questions.length}` : undefined,
+              answer: value => {
+                request.signal?.removeEventListener('abort', onAbort)
+                controller.setQuestion(undefined)
+                resolve(value)
+              },
+            })
+          })
+          answers.push(reply === undefined
+            ? { id: item.id, selected: [], custom: 'The user skipped this question.' }
+            : { id: item.id, selected: reply.selected, ...reply.custom === undefined ? {} : { custom: reply.custom } })
+        }
+      } finally {
+        controller.setQuestion(undefined)
+      }
+      return { answers }
+    }))
     detach = () => { for (const stop of stops) stop() }
   }
 
@@ -238,9 +269,31 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
       }).catch((error: unknown) => { controller.notice(error instanceof Error ? error.message : String(error), 'error') })
     },
     newSession: () => { void switchTo(undefined) },
+    remoteCommands: () => current === undefined ? [] : ctx.get('commands')?.list(current)
+      .map(c => ({ name: c.name, summary: c.description })) ?? [],
+  }
+  const slashCommands = (): readonly { name: string; summary: string }[] => [
+    ...COMMANDS.map(c => ({ name: c.name, summary: c.summary })),
+    ...host.remoteCommands().filter(r => !COMMANDS.some(c => c.name === r.name)),
+  ].sort((a, b) => a.name < b.name ? -1 : 1)
+  /** Run a command another plugin registered and show its settled result. */
+  const runPluginCommand = async (line: string): Promise<boolean> => {
+    const commands = ctx.get('commands')
+    if (commands === undefined || current === undefined) return false
+    const execution = await commands.execute(current, line, [], new AbortController().signal)
+    if (execution === undefined) return false
+    const { result } = execution
+    if (result.text !== undefined && result.text !== '') controller.notice(result.text, result.kind === 'error' ? 'error' : 'info')
+    return true
   }
   const submit = (text: string): void => {
-    if (text.startsWith('/')) { runSlash(host, text); return }
+    if (text.startsWith('/')) {
+      if (runSlash(host, text)) return
+      runPluginCommand(text).then(handled => {
+        if (!handled) controller.notice(`Unknown command ${text.split(/\s+/)[0]}. Type /help.`, 'error')
+      }).catch((error: unknown) => { controller.notice(error instanceof Error ? error.message : String(error), 'error') })
+      return
+    }
     live().followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }))
   }
   const completeFiles = async (query: string, quoted: boolean, signal: AbortSignal): Promise<readonly Suggestion[]> => {
@@ -254,7 +307,7 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
   }
 
   const app = render(createElement(App, {
-    controller, onSubmit: submit, onInterrupt: host.interrupt, completeFiles,
+    controller, onSubmit: submit, onInterrupt: host.interrupt, slashCommands, completeFiles,
     status: () => ({ model: current?.model.current()?.model ?? selection.model, cwd }),
   }), { exitOnCtrlC: false })
   quit = () => { app.unmount() }

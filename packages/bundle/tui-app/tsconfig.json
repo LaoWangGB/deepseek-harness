@@ -58,6 +58,12 @@
     },
     {
       "path": "../../context/file-reference/tsconfig.host.json"
+    },
+    {
+      "path": "../../interaction/user-questions"
+    },
+    {
+      "path": "../../interaction/commands"
     }
   ]
 }

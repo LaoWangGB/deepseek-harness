@@ -7,8 +7,7 @@
 import { createElement as h, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { Box, Static, Text, useApp, useInput } from 'ink'
 import type { Controller, Entry } from './controller.ts'
-import { COMMANDS } from './commands.ts'
-import { accept, applyKey, completionAt, EMPTY, History, moveLine, type Buffer } from './input.ts'
+import { accept, applyKey, completionAt, EMPTY, History, insert, moveLine, type Buffer } from './input.ts'
 
 const MAX_TOOL_LINES = 8
 const MAX_SUGGESTIONS = 8
@@ -73,6 +72,8 @@ export interface AppProps {
   onSubmit(text: string): void
   /** Interrupt the running turn. */
   onInterrupt(): void
+  /** Every slash command the prompt can run: built-ins plus plugin commands. */
+  slashCommands(): readonly { readonly name: string; readonly summary: string }[]
   /** Candidates for an `@file` token. */
   completeFiles(query: string, quoted: boolean, signal: AbortSignal): Promise<readonly Suggestion[]>
   /** Display facts for the status line; read on every render. */
@@ -89,12 +90,15 @@ function PromptView({ buffer, dim }: { buffer: Buffer; dim: boolean }): ReactEle
 }
 
 /** Application root: transcript, live stream, modals, prompt, suggestions, and status line. */
-export function App({ controller, onSubmit, onInterrupt, completeFiles, status }: AppProps): ReactElement {
+export function App({ controller, onSubmit, onInterrupt, slashCommands, completeFiles, status }: AppProps): ReactElement {
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot)
   const [buffer, setBuffer] = useState<Buffer>(EMPTY)
   const [suggestions, setSuggestions] = useState<readonly Suggestion[]>([])
   const [selected, setSelected] = useState(0)
   const [pickerIndex, setPickerIndex] = useState(0)
+  const [qIndex, setQIndex] = useState(0)
+  const [qChecked, setQChecked] = useState<ReadonlySet<number>>(new Set())
+  const [qCustom, setQCustom] = useState<Buffer | undefined>(undefined)
   const history = useRef(new History()).current
   const { exit } = useApp()
 
@@ -103,7 +107,7 @@ export function App({ controller, onSubmit, onInterrupt, completeFiles, status }
     setSelected(0)
     if (completion === undefined) { setSuggestions([]); return undefined }
     if (completion.kind === 'slash') {
-      setSuggestions(COMMANDS.filter(c => c.name.startsWith(completion.query))
+      setSuggestions(slashCommands().filter(c => c.name.startsWith(completion.query))
         .map(c => ({ label: `/${c.name}  ${c.summary}`, insert: `/${c.name}`, finish: true })))
       return undefined
     }
@@ -125,6 +129,42 @@ export function App({ controller, onSubmit, onInterrupt, completeFiles, status }
     if (approval !== undefined) {
       if (char === 'y' || char === 'Y' || key.return) approval.answer(true)
       else if (char === 'n' || char === 'N' || key.escape) approval.answer(false)
+      return
+    }
+    const question = state.question
+    if (question !== undefined) {
+      const total = question.options.length + 1 // the last row is "Other"
+      const finish = (reply: { selected: string[]; custom?: string } | undefined): void => {
+        setQIndex(0); setQChecked(new Set()); setQCustom(undefined)
+        question.answer(reply)
+      }
+      if (qCustom !== undefined) {
+        if (key.escape) { setQCustom(undefined); return }
+        if (key.return) {
+          const text = qCustom.text.trim()
+          if (text !== '') finish({ selected: question.multiSelect ? [...qChecked].map(i => question.options[i]!.label) : [], custom: text })
+          return
+        }
+        const edited = applyKey(qCustom, char, {
+          ctrl: key.ctrl, meta: key.meta, shift: key.shift, backspace: key.backspace || key.delete && char === '',
+          delete: false, leftArrow: key.leftArrow, rightArrow: key.rightArrow, return: false,
+        })
+        if (edited !== undefined) setQCustom(edited)
+        else if (char !== '' && !key.ctrl && !key.meta) setQCustom(insert(qCustom, char))
+        return
+      }
+      if (key.escape) { finish(undefined); return }
+      if (key.upArrow) { setQIndex(i => Math.max(0, i - 1)); return }
+      if (key.downArrow) { setQIndex(i => Math.min(total - 1, i + 1)); return }
+      if (char === ' ' && question.multiSelect && qIndex < question.options.length) {
+        setQChecked(prev => { const next = new Set(prev); if (!next.delete(qIndex)) next.add(qIndex); return next })
+        return
+      }
+      if (key.return) {
+        if (qIndex === question.options.length) { setQCustom(EMPTY); return }
+        const picked = question.multiSelect && qChecked.size > 0 ? [...qChecked].sort() : [qIndex]
+        finish({ selected: picked.map(i => question.options[i]!.label) })
+      }
       return
     }
     const picker = state.picker
@@ -189,6 +229,16 @@ export function App({ controller, onSubmit, onInterrupt, completeFiles, status }
       h(Text, { bold: true }, `Allow ${state.approval.toolName}?`),
       state.approval.reason === undefined ? null : h(Text, null, state.approval.reason),
       h(Text, { dimColor: true }, '[y] allow once   [n] reject')),
+    state.question === undefined ? null : h(Box, { borderStyle: 'round', borderColor: 'blue', flexDirection: 'column', paddingX: 1 },
+      h(Text, { bold: true }, [state.question.header, state.question.position].filter(Boolean).join('  '), ' ', state.question.question),
+      state.question.detail === undefined ? null : h(Text, { dimColor: true }, state.question.detail),
+      ...state.question.options.map((option, i) => h(Text, { key: option.label, inverse: i === qIndex && qCustom === undefined },
+        `${i === qIndex ? '›' : ' '} ${state.question!.multiSelect ? (qChecked.has(i) ? '[x] ' : '[ ] ') : ''}${option.label}`,
+        option.description === undefined ? '' : `  ${option.description}`)),
+      qCustom === undefined
+        ? h(Text, { key: 'other', inverse: qIndex === state.question.options.length }, `${qIndex === state.question.options.length ? '›' : ' '} Other… (type your own answer)`)
+        : h(Text, { key: 'other-input' }, '  > ', qCustom.text.slice(0, qCustom.cursor), h(Text, { inverse: true }, qCustom.text[qCustom.cursor] ?? ' '), qCustom.text.slice(qCustom.cursor + 1)),
+      h(Text, { dimColor: true }, state.question.multiSelect ? '↑/↓ move   Space toggle   Enter confirm   Esc skip' : '↑/↓ move   Enter select   Esc skip')),
     state.picker === undefined ? null : h(Box, { borderStyle: 'round', borderColor: 'magenta', flexDirection: 'column', paddingX: 1 },
       h(Text, { bold: true }, state.picker.title),
       ...state.picker.items.slice(Math.max(0, pickerIndex - 7), Math.max(0, pickerIndex - 7) + 15).map((item, offset) => {
@@ -197,7 +247,7 @@ export function App({ controller, onSubmit, onInterrupt, completeFiles, status }
           item.detail === undefined ? '' : `  ${item.detail}`)
       }),
       h(Text, { dimColor: true }, '↑/↓ move   Enter select   Esc cancel')),
-    state.picker !== undefined || state.approval !== undefined ? null : h(PromptView, { buffer, dim: state.status === 'running' }),
+    state.picker !== undefined || state.approval !== undefined || state.question !== undefined ? null : h(PromptView, { buffer, dim: state.status === 'running' }),
     suggestions.length === 0 || state.picker !== undefined ? null : h(Box, { flexDirection: 'column', paddingX: 2 },
       ...suggestions.map((s, i) => h(Text, { key: s.insert, inverse: i === selected, dimColor: i !== selected }, s.label))),
     h(Text, { dimColor: true }, `${state.status === 'running' ? '⠿ working (Esc to interrupt)' : 'ready'}  ·  ${model}  ·  ${cwd}  ·  /help`))

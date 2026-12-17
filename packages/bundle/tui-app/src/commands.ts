@@ -26,6 +26,8 @@ export interface CommandHost {
   pickSession(): void
   /** Start a new Session. */
   newSession(): void
+  /** Commands other plugins registered (goal, compact, plan, …), run through the commands service. */
+  remoteCommands(): readonly { readonly name: string; readonly summary: string }[]
   /** Names of the configured permission presets. */
   permissionModes(): readonly string[]
 }
@@ -39,7 +41,12 @@ export interface SlashCommand {
 
 /** The command table; `/help` lists it. */
 export const COMMANDS: readonly SlashCommand[] = [
-  { name: 'help', summary: 'list commands', run: host => host.notice(COMMANDS.map(c => `/${c.name}  ${c.summary}`).join('\n')) },
+  {
+    name: 'help',
+    summary: 'list commands',
+    run: host => host.notice([...COMMANDS, ...host.remoteCommands().filter(r => !COMMANDS.some(c => c.name === r.name))]
+      .map(c => `/${c.name}  ${'summary' in c ? c.summary : ''}`).join('\n')),
+  },
   { name: 'clear', summary: 'clear the screen (the Session log is kept)', run: host => host.clear() },
   { name: 'session', summary: 'show the Session id for --resume', run: host => host.notice(host.sessionId()) },
   { name: 'model', summary: 'choose the model: /model [id]', run: (host, args) => { host.selectModel(args.trim()) } },
@@ -64,20 +71,19 @@ export const COMMANDS: readonly SlashCommand[] = [
 ]
 
 /**
- * Run a slash command line.
+ * Run a built-in slash command line.
  * @param host - application actions.
  * @param line - input beginning with `/`.
+ * @returns false when no built-in command has that name, so the caller can try plugin commands.
  */
-export function runSlash(host: CommandHost, line: string): void {
+export function runSlash(host: CommandHost, line: string): boolean {
   const [head = '', ...rest] = line.slice(1).split(/\s+/)
   const command = COMMANDS.find(candidate => candidate.name === head || (head === 'quit' && candidate.name === 'exit'))
-  if (command === undefined) {
-    host.notice(`Unknown command /${head}. Type /help.`, 'error')
-    return
-  }
+  if (command === undefined) return false
   try {
     command.run(host, rest.join(' '))
   } catch (error: unknown) {
     host.notice(error instanceof Error ? error.message : String(error), 'error')
   }
+  return true
 }

@@ -84,7 +84,7 @@ describe('runSlash', () => {
       setPermissionMode: vi.fn(() => { throw new Error('unknown preset "x"') }),
       setApprovalPolicy: vi.fn(),
       permissionModes: () => ['read-only', 'workspace-write'],
-      selectModel: vi.fn(), pickSession: vi.fn(), newSession: vi.fn(),
+      remoteCommands: () => [{ name: 'goal', summary: 'set a goal' }], selectModel: vi.fn(), pickSession: vi.fn(), newSession: vi.fn(),
     }
   }
 
@@ -94,6 +94,12 @@ describe('runSlash', () => {
     runSlash(h, '/quit')
     expect(h.notices).toEqual(['session-1'])
     expect(h.exit).toHaveBeenCalled()
+  })
+
+  it('lists plugin commands in /help', () => {
+    const h = host()
+    runSlash(h, '/help')
+    expect(h.notices[0]).toContain('/goal  set a goal')
   })
 
   it('routes /model, /resume and /new to the host', () => {
@@ -110,7 +116,7 @@ describe('runSlash', () => {
     const h = host()
     runSlash(h, '/permissions')
     runSlash(h, '/permissions x')
-    runSlash(h, '/nope')
-    expect(h.notices).toEqual(['presets: read-only, workspace-write', 'unknown preset "x"', 'Unknown command /nope. Type /help.'])
+    expect(runSlash(h, '/nope')).toBe(false)
+    expect(h.notices).toEqual(['presets: read-only, workspace-write', 'unknown preset "x"'])
   })
 })

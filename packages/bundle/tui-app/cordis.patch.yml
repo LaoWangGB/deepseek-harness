@@ -20,6 +20,10 @@
     - id: file-reference-local
       name: '@deepseek-ai/dsh-file-reference-local'
 
+    # The model's multiple-choice question tool; the runner answers it in the terminal.
+    - id: tool-ask-user
+      name: '@deepseek-ai/dsh-tool-ask-user'
+
     - id: tui-runner
       name: '@deepseek-ai/dsh-tui'
       inject: [tuiStartup]

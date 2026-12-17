@@ -34,6 +34,19 @@ export interface PendingApproval {
   readonly answer: (allowed: boolean) => void
 }
 
+/** One question the model asked, shown as a modal. */
+export interface PendingQuestion {
+  readonly header: string | undefined
+  readonly question: string
+  readonly detail: string | undefined
+  readonly options: readonly { readonly label: string; readonly description?: string }[]
+  readonly multiSelect: boolean
+  /** "2/3" when the request carries several questions. */
+  readonly position: string | undefined
+  /** Settle with the chosen labels and optional typed text; undefined when skipped. */
+  readonly answer: (reply: { selected: string[]; custom?: string } | undefined) => void
+}
+
 /** A modal list the user picks one item from. */
 export interface Picker {
   readonly title: string
@@ -51,6 +64,7 @@ export interface ControllerState {
   readonly status: 'idle' | 'running'
   readonly approval: PendingApproval | undefined
   readonly picker: Picker | undefined
+  readonly question: PendingQuestion | undefined
   /** Increments when the transcript is replaced, so the renderer reprints it. */
   readonly epoch: number
   /** Input tokens of the latest request, when the provider reported usage. */
@@ -60,7 +74,7 @@ export interface ControllerState {
 /** Store folding Session events and stream frames into {@link ControllerState}. */
 export class Controller {
   private state: ControllerState = {
-    entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, picker: undefined, epoch: 0, turns: 0,
+    entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, picker: undefined, question: undefined, epoch: 0, turns: 0,
   }
 
   private nextId = 1
@@ -100,7 +114,15 @@ export class Controller {
 
   /** Forget the transcript and per-Session state when the Session changes. */
   reset(): void {
-    this.set({ entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, turns: 0, epoch: this.state.epoch + 1 })
+    this.set({ entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, question: undefined, turns: 0, epoch: this.state.epoch + 1 })
+  }
+
+  /**
+   * Show or clear the pending question.
+   * @param question - the question, or undefined once settled.
+   */
+  setQuestion(question: PendingQuestion | undefined): void {
+    this.set({ question })
   }
 
   /**
