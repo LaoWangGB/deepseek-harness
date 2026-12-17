@@ -8,6 +8,8 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { writeFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import { createElement } from 'react'
 import { render } from 'ink'
 import type { Context } from '@deepseek-ai/cordis'
@@ -28,6 +30,8 @@ import type {} from '@deepseek-ai/dsh-cmdline'
 import type {} from '@deepseek-ai/dsh-session-query'
 import type {} from '@deepseek-ai/dsh-permission-presets'
 import type {} from '@deepseek-ai/dsh-commands'
+import type {} from '@deepseek-ai/dsh-subagent'
+import type {} from '@deepseek-ai/dsh-session-title'
 import type { AskUserQuestionAnswerItem } from '@deepseek-ai/dsh-user-questions'
 import { formatFileMention } from '@deepseek-ai/dsh-file-reference'
 import type {} from './startup.ts'
@@ -280,6 +284,27 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
       const jobs = ctx.get('jobs')
       if (jobs === undefined) throw new Error('background jobs are not composed in this profile')
       controller.notice(jobs.kill(brandString<JobId>(id), live().session.id) === 'requested' ? `Stopping ${id}` : `${id} already finished`)
+    },
+    listAgents: async () => {
+      const subagents = ctx.get('subagents')
+      if (subagents === undefined) throw new Error('subagents are not composed in this profile')
+      const rows = await subagents.listDescendants(live().session.id)
+      return rows.map(row => {
+        if (row.kind === 'diagnostic') return `${row.id}  unreadable`
+        const name = 'name' in row ? row.name : undefined
+        return `${'  '.repeat(row.depth - 1)}${name ?? row.label ?? row.id}  ${row.activity}  ${row.id}`
+      })
+    },
+    renameSession: (title) => {
+      const titles = ctx.get('sessionTitle')
+      if (titles === undefined) throw new Error('session titles are not composed in this profile')
+      titles.rename(live().session, title)
+      controller.notice(`title: ${title}`)
+    },
+    exportTranscript: async (path) => {
+      const file = resolve(cwd, path === '' ? `${live().session.id}.md` : path)
+      await writeFile(file, controller.toMarkdown(), { flag: 'wx' })
+      return file
     },
     pickSession: () => {
       const query = ctx.get('sessionQuery')

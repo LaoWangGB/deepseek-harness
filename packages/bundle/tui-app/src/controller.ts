@@ -221,6 +221,26 @@ export class Controller {
   }
 
   /**
+   * Render the visible transcript as Markdown.
+   * @returns Markdown text; notices are omitted because they are not part of the Session.
+   */
+  toMarkdown(): string {
+    const parts: string[] = []
+    for (const entry of this.state.entries) {
+      switch (entry.kind) {
+        case 'user': parts.push(`## User\n\n${entry.text}`); break
+        case 'assistant': parts.push(`## Assistant\n\n${entry.text}`); break
+        case 'reasoning': parts.push(`<details><summary>Reasoning</summary>\n\n${entry.text}\n\n</details>`); break
+        case 'tool':
+          parts.push(`### Tool: ${entry.name}\n\n\`\`\`json\n${entry.args}\n\`\`\`${entry.result === undefined ? '' : `\n\n\`\`\`text\n${entry.result}\n\`\`\``}`)
+          break
+        case 'notice': break
+      }
+    }
+    return `${parts.join('\n\n')}\n`
+  }
+
+  /**
    * Replay the durable history of a resumed Session.
    * @param agent - the resumed Agent.
    */

@@ -28,6 +28,12 @@ export interface CommandHost {
   listJobs(): readonly string[]
   /** Ask a background job to stop. */
   killJob(id: string): void
+  /** One line per subagent under this Session. */
+  listAgents(): Promise<readonly string[]>
+  /** Set the Session title. */
+  renameSession(title: string): void
+  /** Write the visible transcript as Markdown; returns the file written. */
+  exportTranscript(path: string): Promise<string>
   /** Open the list of earlier Sessions of this directory. */
   pickSession(): void
   /** Start a new Session. */
@@ -65,6 +71,30 @@ export const COMMANDS: readonly SlashCommand[] = [
       if (verb === 'kill' && id !== undefined) { host.killJob(id); return }
       const lines = host.listJobs()
       host.notice(lines.length === 0 ? 'No background jobs.' : lines.join('\n'))
+    },
+  },
+  {
+    name: 'agents',
+    summary: 'list subagents of this Session',
+    run: host => {
+      void host.listAgents().then(lines => { host.notice(lines.length === 0 ? 'No subagents.' : lines.join('\n')) })
+        .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  {
+    name: 'rename',
+    summary: 'set the Session title: /rename <title>',
+    run: (host, args) => {
+      if (args.trim() === '') throw new Error('usage: /rename <title>')
+      host.renameSession(args.trim())
+    },
+  },
+  {
+    name: 'export',
+    summary: 'save the transcript as Markdown: /export [file]',
+    run: (host, args) => {
+      void host.exportTranscript(args.trim()).then(file => { host.notice(`Saved ${file}`) })
+        .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
     },
   },
   { name: 'resume', summary: 'switch to an earlier Session of this directory', run: host => { host.pickSession() } },

@@ -69,6 +69,12 @@
       "path": "../../jobs/jobs"
     },
     {
+      "path": "../../subagent/subagent"
+    },
+    {
+      "path": "../../session/session-title"
+    },
+    {
       "path": "../../todo/tool-todo"
     }
   ]

@@ -40,6 +40,21 @@ describe('Controller', () => {
     expect(c.snapshot().todos).toEqual([])
   })
 
+  it('exports the visible transcript as Markdown without notices', () => {
+    const c = new Controller()
+    c.applyEvent(ev('user/message', { content: text('hi'), source: { kind: 'user' } }))
+    c.applyEvent(ev('tool/call', { callId: 'c1', name: 'bash', arguments: '{"command":"ls"}' }))
+    c.applyEvent(ev('tool/result', { message: { toolCallId: 'c1', content: text('a.txt') } }))
+    c.applyEvent(ev('assistant/message', { message: { content: text('done') } }))
+    c.notice('local only')
+    const md = c.toMarkdown()
+    expect(md).toContain('## User\n\nhi')
+    expect(md).toContain('### Tool: bash')
+    expect(md).toContain('a.txt')
+    expect(md).toContain('## Assistant\n\ndone')
+    expect(md).not.toContain('local only')
+  })
+
   it('hides injected user-role context', () => {
     const c = new Controller()
     c.applyEvent(ev('user/message', { content: text('<system-reminder>'), source: { kind: 'system-reminder' } }))
@@ -93,7 +108,7 @@ describe('runSlash', () => {
       setPermissionMode: vi.fn(() => { throw new Error('unknown preset "x"') }),
       setApprovalPolicy: vi.fn(),
       permissionModes: () => ['read-only', 'workspace-write'],
-      selectEffort: vi.fn(), listJobs: () => [], killJob: vi.fn(), remoteCommands: () => [{ name: 'goal', summary: 'set a goal' }], selectModel: vi.fn(), pickSession: vi.fn(), newSession: vi.fn(),
+      listAgents: async () => ['a  running  s1'], renameSession: vi.fn(), exportTranscript: async () => '/tmp/x.md', selectEffort: vi.fn(), listJobs: () => [], killJob: vi.fn(), remoteCommands: () => [{ name: 'goal', summary: 'set a goal' }], selectModel: vi.fn(), pickSession: vi.fn(), newSession: vi.fn(),
     }
   }
 
@@ -113,6 +128,17 @@ describe('runSlash', () => {
     expect(h.notices).toEqual(['No background jobs.'])
     expect(h.killJob).toHaveBeenCalledWith('job-1')
     expect(h.selectEffort).toHaveBeenCalledWith('high')
+  })
+
+  it('runs /rename, requires a title, and reports agents and exports', async () => {
+    const h = host()
+    runSlash(h, '/rename Fix the build')
+    runSlash(h, '/rename')
+    runSlash(h, '/agents')
+    runSlash(h, '/export')
+    await new Promise(done => setTimeout(done, 0))
+    expect(h.renameSession).toHaveBeenCalledWith('Fix the build')
+    expect(h.notices).toEqual(['usage: /rename <title>', 'a  running  s1', 'Saved /tmp/x.md'])
   })
 
   it('lists plugin commands in /help', () => {
