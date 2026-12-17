@@ -24,6 +24,10 @@
     - id: tool-ask-user
       name: '@deepseek-ai/dsh-tool-ask-user'
 
+    # Timed prompts (`/schedule`): due occurrences are delivered as follow-ups to the target Session.
+    - id: schedule
+      name: '@deepseek-ai/dsh-schedule'
+
     - id: tui-runner
       name: '@deepseek-ai/dsh-tui'
       inject: [tuiStartup]

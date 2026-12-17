@@ -40,6 +40,12 @@ export interface CommandHost {
   loginStatus(): Promise<string>
   /** Remove the stored API key. */
   logout(): Promise<string>
+  /** One line per scheduled task. */
+  scheduleList(): Promise<readonly string[]>
+  /** Create a task delivering to this Session; `text` is the words after `/schedule add`. */
+  scheduleAdd(text: string): Promise<string>
+  /** Pause, resume, delete, or run a task now. */
+  scheduleChange(action: 'pause' | 'resume' | 'rm' | 'run', id: string): Promise<string>
   /** Open the list of earlier Sessions of this directory. */
   pickSession(): void
   /** Start a new Session. */
@@ -118,6 +124,21 @@ export const COMMANDS: readonly SlashCommand[] = [
     run: host => {
       void host.logout().then(text => { host.notice(text) })
         .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  {
+    name: 'schedule',
+    summary: 'timed prompts: /schedule [add in|every|daily …] [pause|resume|run|rm <id>]',
+    run: (host, args) => {
+      const [verb = '', ...rest] = args.trim().split(/\s+/)
+      const fail = (error: unknown): void => { host.notice(error instanceof Error ? error.message : String(error), 'error') }
+      if (verb === 'add') { host.scheduleAdd(rest.join(' ')).then(text => { host.notice(text) }).catch(fail); return }
+      if ((verb === 'pause' || verb === 'resume' || verb === 'rm' || verb === 'run') && rest[0] !== undefined) {
+        host.scheduleChange(verb, rest[0]).then(text => { host.notice(text) }).catch(fail)
+        return
+      }
+      if (verb !== '' && verb !== 'list') throw new Error('usage: /schedule [list] | add <in|every|daily> <when> <prompt> | pause|resume|run|rm <id>')
+      host.scheduleList().then(lines => { host.notice(lines.length === 0 ? 'No scheduled tasks.' : lines.join('\n')) }).catch(fail)
     },
   },
   { name: 'resume', summary: 'switch to an earlier Session of this directory', run: host => { host.pickSession() } },

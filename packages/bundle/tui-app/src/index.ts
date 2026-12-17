@@ -30,6 +30,7 @@ import type {} from '@deepseek-ai/dsh-cmdline'
 import type {} from '@deepseek-ai/dsh-session-query'
 import type {} from '@deepseek-ai/dsh-permission-presets'
 import type {} from '@deepseek-ai/dsh-commands'
+import { ScheduleId } from '@deepseek-ai/dsh-schedule'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-subagent'
 import type {} from '@deepseek-ai/dsh-session-title'
@@ -39,6 +40,7 @@ import type {} from './startup.ts'
 import { Controller } from './controller.ts'
 import { COMMANDS, runSlash, type CommandHost } from './commands.ts'
 import { App, type Suggestion } from './ui.ts'
+import { parseScheduleAdd, titleOf } from './schedule-args.ts'
 
 /** Stable Cordis plugin name. */
 export const name = 'tui-runner'
@@ -227,6 +229,12 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
     return current
   }
 
+  const requireSchedule = (): NonNullable<Context['schedule']> => {
+    const schedule = ctx.get('schedule')
+    if (schedule === undefined) throw new Error('scheduling is not composed in this profile')
+    return schedule
+  }
+
   const host: CommandHost = {
     notice: (text, level) => { controller.notice(text, level) },
     clear: () => { controller.clear() },
@@ -335,6 +343,31 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
       if (credentials === undefined) throw new Error('credentials are not composed in this profile')
       await credentials.unset(credentialRef(API_KEY_REF))
       return 'Stored API key removed.'
+    },
+    scheduleList: async () => {
+      const result = await requireSchedule().list({ limit: 50 })
+      return result.items.map(t => `${t.id}  ${t.status}  ${t.title}  next ${t.scheduledAt}`)
+    },
+    scheduleAdd: async (text) => {
+      const parsed = parseScheduleAdd(text, Intl.DateTimeFormat().resolvedOptions().timeZone)
+      const created = await requireSchedule().create({
+        title: titleOf(parsed.prompt), prompt: parsed.prompt, timing: parsed.timing,
+        target: { kind: 'session', sessionId: live().session.id },
+      }, live().session.id)
+      return `Scheduled ${created.id} for ${created.scheduledAt}`
+    },
+    scheduleChange: async (action, id) => {
+      const schedule = requireSchedule()
+      const taskId = ScheduleId(id)
+      if (action === 'run') {
+        const ran = await schedule.run({ id: taskId })
+        return 'code' in ran ? `${id}: ${ran.code}` : `Ran ${id}`
+      }
+      const edited = await schedule.edit(action === 'rm'
+        ? { id: taskId, action: 'delete' }
+        : { id: taskId, action: 'update', patch: { active: action === 'resume' } }, live().session.id)
+      if ('code' in edited) return `${id}: ${edited.code}`
+      return action === 'rm' ? `Deleted ${id}` : `${action === 'pause' ? 'Paused' : 'Resumed'} ${id}`
     },
     pickSession: () => {
       const query = ctx.get('sessionQuery')
