@@ -86,6 +86,10 @@ export interface CommandHost {
   feedback(line: string): Promise<readonly string[]>
   /** Run an interactive shell in the working directory until it exits. */
   shell(): Promise<void>
+  /** Fetch a URL and return its text lines. */
+  fetchPage(url: string): Promise<readonly string[]>
+  /** Run a web search and return the result lines. */
+  searchWeb(query: string): Promise<readonly string[]>
   /** Names of the staged images. */
   stagedImages(): readonly string[]
   /** One line per plugin the loader reports for this process. */
@@ -316,6 +320,26 @@ export const COMMANDS: readonly SlashCommand[] = [
     summary: 'open an interactive shell in the working directory; exit returns here',
     run: (host) => {
       host.shell().catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  {
+    name: 'web',
+    summary: 'fetch a page as text: /web <url>',
+    run: (host, args) => {
+      const url = args.trim()
+      if (!/^https?:\/\/\S+$/.test(url)) throw new Error('usage: /web <http(s) url>')
+      host.fetchPage(url).then((lines) => { host.notice(lines.join('\n')) })
+        .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  {
+    name: 'search',
+    summary: 'search the web: /search <query>',
+    run: (host, args) => {
+      const query = args.trim()
+      if (query === '') throw new Error('usage: /search <query>')
+      host.searchWeb(query).then((lines) => { host.notice(lines.join('\n')) })
+        .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
     },
   },
   {

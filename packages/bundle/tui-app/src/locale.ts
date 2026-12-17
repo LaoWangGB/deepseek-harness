@@ -110,6 +110,8 @@ const SUMMARY_ZH: Readonly<Record<string, string>> = {
   settings: '查看或修改插件设置：/settings [条目] | set <条目> <路径> <值> | unset <条目> <路径>',
   mcp: 'MCP 服务器：/mcp [add <名称> <命令…|url> | rm|restart|signout <名称>]',
   plugin: '用 pnpm 参数安装或移除插件：/plugin add <包> | remove <包> | ls（重启后生效）',
+  web: '以文本获取网页：/web <url>',
+  search: '搜索网页：/search <查询>',
   shell: '在工作目录打开交互式 shell；exit 返回这里',
   plugins: '列出本进程已加载的插件（用 `dsh plugin` 安装或移除）',
   feedback: '给最近的回答打分：/feedback [up|down [备注] | clear]',

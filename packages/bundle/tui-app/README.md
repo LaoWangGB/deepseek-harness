@@ -79,6 +79,7 @@ The app needs an interactive terminal. Scripts use `--profile headless`.
 | `/plugin add\|remove\|ls …` | Run a package-manager operation on this profile; restart to apply |
 | `/feedback [up\|down [note]\|clear]`, `/quote [n]` | Rate the latest answer; quote an earlier message into the prompt |
 | `/export log [file]` | Save the raw Session log as JSON lines |
+| `/web <url>`, `/search <query>` | Fetch a page as text; search the web (uses the configured web providers) |
 | `/shell` | Open an interactive shell in the working directory; `exit` returns to the app |
 | `/status`, `/plugins` | Show model, effort, permissions, directory, and key state; list loaded plugins (change them with `dsh plugin`) |
 | `/clear`, `/session`, `/interrupt`, `/exit` | Clear the screen, print the Session id, interrupt, quit |
@@ -117,7 +118,7 @@ The runner adds nothing to the request prefix. Mounting `tool-ask-user` adds its
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Not available: the browser panel, rendered Office and PDF previews (`/open` shows their text only), remote execution hosts and device hub, DeepSeek chat import, and the Web recommendation cards.
+- Not available: the interactive browser panel (`/web` shows a page as text), rendered Office and PDF previews (`/open` shows their text only), remote execution hosts and device hub, DeepSeek chat import, and the Web recommendation cards.
 - `/model` lists models only when the provider advertises a catalog; otherwise use `/model <id>`.
 - `--lang zh` translates the fixed interface text and the built-in command summaries; plugin command summaries, notices, and error messages stay English.
 

@@ -115,6 +115,9 @@
     },
     {
       "path": "../../feedback/message-feedback"
+    },
+    {
+      "path": "../../web/web"
     }
   ]
 }

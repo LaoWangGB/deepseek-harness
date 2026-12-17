@@ -57,6 +57,8 @@ import type { MessageFeedbackVersion } from '@deepseek-ai/dsh-message-feedback/t
 import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import { runFeedback } from './feedback.ts'
 import { LOCALES, resolveLocale, summaryOf, type Locale } from './locale.ts'
+import type {} from '@deepseek-ai/dsh-web'
+import { formatPage, formatSearch } from './web.ts'
 import { runMcp, runSettings } from './settings.ts'
 import { listDirectory, previewFile } from './files.ts'
 import { formatChangeList, formatDiff, formatOutline, isStats, outlineTurns, formatStats, formatTeam, formatTrajectory, type TrajectoryEvent } from './panels.ts'
@@ -420,6 +422,17 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
       } finally {
         controller.setSuspended(false)
       }
+    },
+    fetchPage: async (url) => {
+      const web = ctx.get('web')
+      if (web === undefined) throw new Error('web access is not composed in this profile')
+      return formatPage(await web.fetch({ url }, AbortSignal.timeout(60_000)))
+    },
+    searchWeb: async (query) => {
+      const web = ctx.get('web')
+      if (web === undefined) throw new Error('web access is not composed in this profile')
+      const result = await web.search({ query, maxResults: 8 }, AbortSignal.timeout(60_000))
+      return formatSearch(result.content, result.sources)
     },
     runShell: command => runShellCommand(command, cwd),
     statusLines: async () => {
