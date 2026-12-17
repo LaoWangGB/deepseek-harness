@@ -50,6 +50,12 @@ import type {} from '@deepseek-ai/dsh-session-turn-outline'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-settings'
 import type {} from '@deepseek-ai/dsh-mcp-manager'
+import { runPluginCommand as runPackageCommand } from '@deepseek-ai/dsh-plugin-manager/operations'
+import type {} from '@deepseek-ai/dsh-app-boot'
+import type {} from '@deepseek-ai/dsh-message-feedback'
+import type { MessageFeedbackVersion } from '@deepseek-ai/dsh-message-feedback/types'
+import type { MessageId } from '@deepseek-ai/dsh-llm/types'
+import { runFeedback } from './feedback.ts'
 import { runMcp, runSettings } from './settings.ts'
 import { listDirectory, previewFile } from './files.ts'
 import { formatChangeList, formatDiff, formatOutline, isStats, outlineTurns, formatStats, formatTeam, formatTrajectory, type TrajectoryEvent } from './panels.ts'
@@ -451,6 +457,53 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
       if (manager === undefined) throw new Error('the MCP manager is not composed in this profile')
       return runMcp(manager, ctx.get('settings'), line)
     },
+    pluginCommand: async (args) => {
+      const profile = ctx.get('profileContext')
+      if (profile === undefined) throw new Error('the profile location is not available in this process')
+      const result = await runPackageCommand(
+        { profile: profile.name, dir: profile.dir, installAnchor: profile.installAnchor, cwd: profile.cwd },
+        args,
+        { ...profile.packageManager, execution: 'service', outputBytes: 16_384, lockWaitMs: 120_000, lookupTimeoutMs: 120_000, idleTimeoutMs: 180_000 },
+      )
+      const lines = result.output.trimEnd().split('\n').filter(line => line !== '').slice(-40)
+      if (result.exitCode !== 0) throw new Error([...lines, `pnpm failed (exit ${result.exitCode}); diagnostics: ${result.logPath}`].join('\n'))
+      const changes = args[0] !== undefined && ['add', 'remove', 'rm', 'uninstall', 'install', 'i', 'update', 'up', 'upgrade'].includes(args[0])
+      return changes ? [...lines, 'Done. Restart the application for plugin changes to take effect.'] : lines
+    },
+    feedback: async (line) => {
+      const service = ctx.get('messageFeedback')
+      if (service === undefined) throw new Error('message feedback is not composed in this profile')
+      const agent = live()
+      const sessionId = agent.session.id
+      const latest = agent.session.snapshotEvents()
+        .filter(event => event.type === 'assistant/message' && event.data.interrupted !== true).at(-1)
+      const latestId = latest?.type === 'assistant/message' ? latest.data.message.id : undefined
+      const fail = (error: { readonly code: string }): never => { throw new Error(`feedback was refused: ${error.code}`) }
+      return runFeedback({
+        list: async () => {
+          const result = await service.list({ sessionId })
+          return result.value.items
+        },
+        put: async (messageId, rating, note, ifVersion) => {
+          const result = await service.put({
+            sessionId,
+            messageId: brandString<MessageId>(messageId),
+            rating,
+            ifVersion: ifVersion === null ? null : brandString<MessageFeedbackVersion>(ifVersion),
+            ...note === undefined ? {} : { note },
+          })
+          if (!result.ok) fail(result.error)
+        },
+        remove: async (messageId, ifVersion) => {
+          const result = await service.delete({
+            sessionId,
+            messageId: brandString<MessageId>(messageId),
+            ifVersion: brandString<MessageFeedbackVersion>(ifVersion),
+          })
+          if (!result.ok) fail(result.error)
+        },
+      }, latestId, line)
+    },
     stagedImages: () => stagedImages.map(ref => ref.name ?? ref.attachmentId),
     listPlugins: () => {
       const loader = ctx.get('loader')
@@ -523,6 +576,21 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
       const file = resolve(cwd, path === '' ? `${live().session.id}.md` : path)
       await writeFile(file, controller.toMarkdown(), { flag: 'wx' })
       return file
+    },
+    exportLog: async (path) => {
+      const file = resolve(cwd, path === '' ? `${live().session.id}.jsonl` : path)
+      await writeFile(file, `${live().session.snapshotEvents().map(event => JSON.stringify(event)).join('\n')}\n`, { flag: 'wx' })
+      return file
+    },
+    quote: (n) => {
+      const messages = controller.snapshot().entries.filter(entry => entry.kind === 'user' || entry.kind === 'assistant').slice(-10).reverse()
+      if (n === undefined) {
+        return messages.map((entry, i) => `${i + 1}  ${entry.kind === 'user' ? 'you' : 'assistant'}: ${clip(entry.text)}`)
+      }
+      const entry = messages[n - 1]
+      if (entry === undefined) throw new Error(`there are only ${messages.length} recent messages; run /quote to list them`)
+      controller.setDraft(`${entry.text.split('\n').map(line => `> ${line}`).join('\n')}\n\n`)
+      return []
     },
     login: () => {
       const credentials = ctx.get('credentials')

@@ -34,6 +34,10 @@ export interface CommandHost {
   renameSession(title: string): void
   /** Write the visible transcript as Markdown; returns the file written. */
   exportTranscript(path: string): Promise<string>
+  /** Write the raw Session log as JSON lines; returns the file written. */
+  exportLog(path: string): Promise<string>
+  /** Put the n-th most recent message of the transcript, or a list of recent messages when `n` is undefined, in the prompt. */
+  quote(n: number | undefined): readonly string[]
   /** Prompt for the API key with hidden input and store it. */
   login(): void
   /** Report whether an API key is configured and where it comes from. */
@@ -72,6 +76,10 @@ export interface CommandHost {
   settings(line: string): Promise<readonly string[]>
   /** Run the words after `/mcp`; resolves to the lines to show. */
   mcp(line: string): Promise<readonly string[]>
+  /** Run a package-manager operation on this profile (`add <pkg>`, `remove <pkg>`, …); resolves to the output lines. */
+  pluginCommand(args: readonly string[]): Promise<readonly string[]>
+  /** Run the words after `/feedback`; resolves to the lines to show. */
+  feedback(line: string): Promise<readonly string[]>
   /** Names of the staged images. */
   stagedImages(): readonly string[]
   /** One line per plugin the loader reports for this process. */
@@ -137,10 +145,23 @@ export const COMMANDS: readonly SlashCommand[] = [
   },
   {
     name: 'export',
-    summary: 'save the transcript as Markdown: /export [file]',
+    summary: 'save the transcript as Markdown, or the raw Session log as JSON lines: /export [file] | /export log [file]',
     run: (host, args) => {
-      void host.exportTranscript(args.trim()).then((file) => { host.notice(`Saved ${file}`) })
+      const [first, ...rest] = args.trim().split(/\s+/)
+      const save = first === 'log' ? host.exportLog(rest.join(' ')) : host.exportTranscript(args.trim())
+      void save.then((file) => { host.notice(`Saved ${file}`) })
         .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  {
+    name: 'quote',
+    summary: 'quote an earlier message into the prompt: /quote [n]',
+    run: (host, args) => {
+      const word = args.trim()
+      const n = word === '' ? undefined : Number(word)
+      if (n !== undefined && (!Number.isInteger(n) || n < 1)) throw new Error('usage: /quote [n]')
+      const lines = host.quote(n)
+      if (lines.length > 0) host.notice(lines.join('\n'))
     },
   },
   {
@@ -262,6 +283,25 @@ export const COMMANDS: readonly SlashCommand[] = [
     summary: 'MCP servers: /mcp [add <name> <cmd…|url> | rm|restart|signout <name>]',
     run: (host, args) => {
       host.mcp(args).then((lines) => { host.notice(lines.join('\n')) })
+        .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  {
+    name: 'plugin',
+    summary: 'install or remove plugins with pnpm arguments: /plugin add <package> | remove <package> | ls (restart to apply)',
+    run: (host, args) => {
+      const words = args.trim().split(/\s+/).filter(word => word !== '')
+      if (words.length === 0) throw new Error('usage: /plugin add <package> | remove <package> | ls')
+      host.notice(`Running pnpm ${words.join(' ')} …`)
+      host.pluginCommand(words).then((lines) => { host.notice(lines.join('\n')) })
+        .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  {
+    name: 'feedback',
+    summary: 'rate the latest answer: /feedback [up|down [note] | clear]',
+    run: (host, args) => {
+      host.feedback(args).then((lines) => { host.notice(lines.join('\n')) })
         .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
     },
   },

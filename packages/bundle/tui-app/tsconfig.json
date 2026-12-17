@@ -106,6 +106,15 @@
     },
     {
       "path": "../../mcp/mcp-manager"
+    },
+    {
+      "path": "../../boot/plugin-manager"
+    },
+    {
+      "path": "../../boot/app-boot"
+    },
+    {
+      "path": "../../feedback/message-feedback"
     }
   ]
 }
