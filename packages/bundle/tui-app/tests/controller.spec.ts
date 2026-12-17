@@ -31,6 +31,15 @@ describe('Controller', () => {
     expect(live).toEqual({ text: '', reasoning: '' })
   })
 
+  it('keeps the latest todo write and resets it with the Session', () => {
+    const c = new Controller()
+    c.applyEvent(ev('todo/write', { todos: [{ content: 'a', status: 'pending' }] }))
+    c.applyEvent(ev('todo/write', { todos: [{ content: 'a', status: 'completed' }, { content: 'b', status: 'in_progress' }] }))
+    expect(c.snapshot().todos.map(t => t.status)).toEqual(['completed', 'in_progress'])
+    c.reset()
+    expect(c.snapshot().todos).toEqual([])
+  })
+
   it('hides injected user-role context', () => {
     const c = new Controller()
     c.applyEvent(ev('user/message', { content: text('<system-reminder>'), source: { kind: 'system-reminder' } }))
@@ -84,7 +93,7 @@ describe('runSlash', () => {
       setPermissionMode: vi.fn(() => { throw new Error('unknown preset "x"') }),
       setApprovalPolicy: vi.fn(),
       permissionModes: () => ['read-only', 'workspace-write'],
-      remoteCommands: () => [{ name: 'goal', summary: 'set a goal' }], selectModel: vi.fn(), pickSession: vi.fn(), newSession: vi.fn(),
+      selectEffort: vi.fn(), listJobs: () => [], killJob: vi.fn(), remoteCommands: () => [{ name: 'goal', summary: 'set a goal' }], selectModel: vi.fn(), pickSession: vi.fn(), newSession: vi.fn(),
     }
   }
 
@@ -94,6 +103,16 @@ describe('runSlash', () => {
     runSlash(h, '/quit')
     expect(h.notices).toEqual(['session-1'])
     expect(h.exit).toHaveBeenCalled()
+  })
+
+  it('shows an empty job list and routes /jobs kill and /effort', () => {
+    const h = host()
+    runSlash(h, '/jobs')
+    runSlash(h, '/jobs kill job-1')
+    runSlash(h, '/effort high')
+    expect(h.notices).toEqual(['No background jobs.'])
+    expect(h.killJob).toHaveBeenCalledWith('job-1')
+    expect(h.selectEffort).toHaveBeenCalledWith('high')
   })
 
   it('lists plugin commands in /help', () => {

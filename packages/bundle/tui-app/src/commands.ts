@@ -22,6 +22,12 @@ export interface CommandHost {
   setApprovalPolicy(policy: string): void
   /** Open the model list, or select `id` directly when given. */
   selectModel(id: string): void
+  /** Open the reasoning-effort list, or select `id` directly when given. */
+  selectEffort(id: string): void
+  /** One line per background job of this Session. */
+  listJobs(): readonly string[]
+  /** Ask a background job to stop. */
+  killJob(id: string): void
   /** Open the list of earlier Sessions of this directory. */
   pickSession(): void
   /** Start a new Session. */
@@ -50,6 +56,17 @@ export const COMMANDS: readonly SlashCommand[] = [
   { name: 'clear', summary: 'clear the screen (the Session log is kept)', run: host => host.clear() },
   { name: 'session', summary: 'show the Session id for --resume', run: host => host.notice(host.sessionId()) },
   { name: 'model', summary: 'choose the model: /model [id]', run: (host, args) => { host.selectModel(args.trim()) } },
+  { name: 'effort', summary: 'choose reasoning effort: /effort [id]', run: (host, args) => { host.selectEffort(args.trim()) } },
+  {
+    name: 'jobs',
+    summary: 'list background jobs, or stop one: /jobs kill <id>',
+    run: (host, args) => {
+      const [verb, id] = args.trim().split(/\s+/)
+      if (verb === 'kill' && id !== undefined) { host.killJob(id); return }
+      const lines = host.listJobs()
+      host.notice(lines.length === 0 ? 'No background jobs.' : lines.join('\n'))
+    },
+  },
   { name: 'resume', summary: 'switch to an earlier Session of this directory', run: host => { host.pickSession() } },
   { name: 'new', summary: 'start a new Session', run: host => { host.newSession() } },
   { name: 'interrupt', summary: 'stop the running turn', run: host => host.interrupt() },

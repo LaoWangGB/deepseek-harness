@@ -9,6 +9,7 @@
 import type { Agent, AssistantStreamFrame } from '@deepseek-ai/dsh-agent'
 import { extractTextContent } from '@deepseek-ai/dsh-llm/message'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import type {} from '@deepseek-ai/dsh-tool-todo'
 
 /** One rendered transcript row. */
 export type Entry =
@@ -32,6 +33,12 @@ export interface PendingApproval {
   readonly reason: string | undefined
   /** Settle the question; the answerer owns the outcome vocabulary. */
   readonly answer: (allowed: boolean) => void
+}
+
+/** One item of the model's todo list. */
+export interface Todo {
+  readonly content: string
+  readonly status: 'pending' | 'in_progress' | 'completed'
 }
 
 /** One question the model asked, shown as a modal. */
@@ -65,6 +72,8 @@ export interface ControllerState {
   readonly approval: PendingApproval | undefined
   readonly picker: Picker | undefined
   readonly question: PendingQuestion | undefined
+  /** Latest todo list written by the model; empty when none. */
+  readonly todos: readonly Todo[]
   /** Increments when the transcript is replaced, so the renderer reprints it. */
   readonly epoch: number
   /** Input tokens of the latest request, when the provider reported usage. */
@@ -74,7 +83,7 @@ export interface ControllerState {
 /** Store folding Session events and stream frames into {@link ControllerState}. */
 export class Controller {
   private state: ControllerState = {
-    entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, picker: undefined, question: undefined, epoch: 0, turns: 0,
+    entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, picker: undefined, question: undefined, todos: [], epoch: 0, turns: 0,
   }
 
   private nextId = 1
@@ -114,7 +123,7 @@ export class Controller {
 
   /** Forget the transcript and per-Session state when the Session changes. */
   reset(): void {
-    this.set({ entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, question: undefined, turns: 0, epoch: this.state.epoch + 1 })
+    this.set({ entries: [], live: { text: '', reasoning: '' }, status: 'idle', approval: undefined, question: undefined, todos: [], turns: 0, epoch: this.state.epoch + 1 })
   }
 
   /**
@@ -181,6 +190,9 @@ export class Controller {
         })
         return
       }
+      case 'todo/write':
+        this.set({ todos: event.data.todos })
+        return
       case 'turn/start':
         this.set({ status: 'running', turns: this.state.turns + 1 })
         return

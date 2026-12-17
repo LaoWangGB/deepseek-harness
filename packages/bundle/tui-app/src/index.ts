@@ -20,6 +20,9 @@ import type {} from '@deepseek-ai/dsh-fs'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { APPROVAL_POLICIES, setApprovalPolicy, type ApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
 import type { SessionId } from '@deepseek-ai/dsh-session'
+import type { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import type { JobId } from '@deepseek-ai/dsh-jobs'
+import type {} from '@deepseek-ai/dsh-jobs'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import type {} from '@deepseek-ai/dsh-cmdline'
 import type {} from '@deepseek-ai/dsh-session-query'
@@ -250,6 +253,33 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
           onPick: choose,
         })
       }).catch((error: unknown) => { controller.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+    selectEffort: (id) => {
+      const llm = ctx.get('llm')
+      if (llm === undefined) throw new Error('no model catalog is composed in this profile')
+      const agent = live()
+      const chosen = agent.model.current() ?? selection
+      const apply = (effort: string): void => {
+        agent.model.select({ provider: chosen.provider, model: chosen.model, reasoningEffort: brandString<ReasoningEffortId>(effort) })
+        controller.notice(`reasoning effort: ${effort}`)
+      }
+      if (id !== '') { apply(id); return }
+      void llm.resolveModelInfo(chosen.provider, chosen.model).then(info => {
+        const efforts = info.reasoning?.efforts ?? []
+        if (efforts.length === 0) { controller.notice(`${chosen.model} has no selectable reasoning effort.`); return }
+        controller.setPicker({
+          title: `Reasoning effort for ${chosen.model}`,
+          items: efforts.map(e => ({ label: e.name, ...e.description === undefined ? {} : { detail: e.description }, value: e.id })),
+          onPick: apply,
+        })
+      }).catch((error: unknown) => { controller.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+    listJobs: () => (ctx.get('jobs')?.list(live().session.id) ?? [])
+      .map(j => `${j.id}  ${j.status}${j.progress === undefined ? '' : ` (${j.progress})`}  ${j.label}`),
+    killJob: (id) => {
+      const jobs = ctx.get('jobs')
+      if (jobs === undefined) throw new Error('background jobs are not composed in this profile')
+      controller.notice(jobs.kill(brandString<JobId>(id), live().session.id) === 'requested' ? `Stopping ${id}` : `${id} already finished`)
     },
     pickSession: () => {
       const query = ctx.get('sessionQuery')

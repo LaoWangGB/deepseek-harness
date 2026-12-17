@@ -64,6 +64,12 @@
     },
     {
       "path": "../../interaction/commands"
+    },
+    {
+      "path": "../../jobs/jobs"
+    },
+    {
+      "path": "../../todo/tool-todo"
     }
   ]
 }
