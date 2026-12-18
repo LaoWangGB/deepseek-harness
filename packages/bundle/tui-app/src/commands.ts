@@ -78,6 +78,12 @@ export interface CommandHost {
   openFile(path: string, start: number): Promise<readonly string[]>
   /** Run the words after `/settings`; resolves to the lines to show. */
   settings(line: string): Promise<readonly string[]>
+  /** Skill catalog, or one skill in detail. */
+  skills(name: string): Promise<readonly string[]>
+  /** Files the model presented in this Session. */
+  deliverables(): readonly string[]
+  /** Open a picker of other Sessions; the choice becomes an `@` mention in the prompt box. */
+  pickReference(query: string): Promise<void>
   /** Run the words after `/mcp`; resolves to the lines to show. */
   mcp(line: string): Promise<readonly string[]>
   /** Run a package-manager operation on this profile (`add <pkg>`, `remove <pkg>`, …); resolves to the output lines. */
@@ -289,8 +295,29 @@ export const COMMANDS: readonly SlashCommand[] = [
     },
   },
   {
+    name: 'skills',
+    summary: 'list skills, or show one: /skills [name]',
+    run: (host, args) => {
+      host.skills(args.trim()).then((lines) => { host.notice(lines.join('\n')) })
+        .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  {
+    name: 'deliverables',
+    summary: 'files the model presented in this Session',
+    run: host => host.notice(host.deliverables().join('\n')),
+  },
+  {
+    name: 'ref',
+    summary: 'cite another Session in your prompt: /ref [search]',
+    run: (host, args) => {
+      host.pickReference(args.trim())
+        .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })
+    },
+  },
+  {
     name: 'mcp',
-    summary: 'MCP servers: /mcp [add <name> <cmd…|url> | rm|restart|signout <name>]',
+    summary: 'MCP servers: /mcp [add <name> <cmd…|url> | rm|restart|signout|auth <name>]',
     run: (host, args) => {
       host.mcp(args).then((lines) => { host.notice(lines.join('\n')) })
         .catch((error: unknown) => { host.notice(error instanceof Error ? error.message : String(error), 'error') })

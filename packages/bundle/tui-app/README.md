@@ -75,12 +75,15 @@ The app needs an interactive terminal. Scripts use `--profile headless`.
 | `/files [path]`, `/open <path> [line]` | List a directory; preview a text, PDF (needs `pdftotext`), or docx, pptx, xlsx file (needs `unzip`) as text, 200 lines at a time |
 | `/stats`, `/outline`, `/trajectory [turn]`, `/team [on\|off]` | Session totals; first prompt and answer of every turn; timed event ledger; Agent Team task board |
 | `/settings [entry]`, `/settings set <entry> <path> <value>`, `/settings unset <entry> <path>` | View or edit plugin settings live; secrets are refused (use `/login`) |
-| `/mcp [add <name> <command…\|url>\|rm\|restart\|signout <name>]` | List, add, remove, restart, or sign out MCP servers |
+| `/mcp [add <name> <command…\|url>\|rm\|restart\|signout\|auth <name>]` | List, add, remove, restart, sign out of, or sign in to (prints the OAuth page to open) MCP servers |
 | `/plugin add\|remove\|ls …` | Run a package-manager operation on this profile; restart to apply |
 | `/feedback [up\|down [note]\|clear]`, `/quote [n]` | Rate the latest answer; quote an earlier message into the prompt |
 | `/export log [file]` | Save the raw Session log as JSON lines |
 | `/web <url>`, `/search <query>` | Fetch a page as text; search the web (uses the configured web providers) |
 | `/shell` | Open an interactive shell in the working directory; `exit` returns to the app |
+| `/skills [name]` | List the skills the model can load, or show one |
+| `/deliverables` | List the files the model presented in this Session; preview one with `/open` |
+| `/ref [search]` | Pick another Session and insert an `@` mention that gives the model a read-only snapshot of it |
 | `/status`, `/plugins` | Show model, effort, permissions, directory, and key state; list loaded plugins (change them with `dsh plugin`) |
 | `/clear`, `/session`, `/interrupt`, `/exit` | Clear the screen, print the Session id, interrupt, quit |
 

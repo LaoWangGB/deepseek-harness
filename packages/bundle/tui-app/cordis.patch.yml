@@ -28,6 +28,14 @@
     - id: schedule
       name: '@deepseek-ai/dsh-schedule'
 
+    # Files the model presents to the user (`/deliverables`) and citing other Sessions (`/ref`).
+    - id: present
+      name: '@deepseek-ai/dsh-tool-present'
+    - id: deliverable-file-references
+      name: '@deepseek-ai/dsh-deliverable-file-references'
+    - id: session-reference
+      name: '@deepseek-ai/dsh-session-reference'
+
     # Per-turn file changes and comparisons (`/diff`).
     - id: workspace-changes
       name: '@deepseek-ai/dsh-workspace-changes'

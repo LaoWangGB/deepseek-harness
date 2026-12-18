@@ -75,12 +75,15 @@ dsh --profile tui --lang zh            # interface language: en or zh (default f
 | `/files [路径]`、`/open <路径> [行号]` | 列出目录；以文本形式预览文本、PDF（需要 `pdftotext`）或 docx、pptx、xlsx 文件（需要 `unzip`），每次 200 行 |
 | `/stats`、`/outline`、`/trajectory [轮次]`、`/team [on\|off]` | 会话统计；每轮的首个提示词与回答；带耗时的事件账本；Agent Team 任务板 |
 | `/settings [条目]`、`/settings set <条目> <路径> <值>`、`/settings unset <条目> <路径>` | 实时查看或修改插件设置；密钥字段会被拒绝（请用 `/login`） |
-| `/mcp [add <名称> <命令…\|url>\|rm\|restart\|signout <名称>]` | 列出、添加、删除、重启 MCP 服务器或退出其登录 |
+| `/mcp [add <名称> <命令…\|url>\|rm\|restart\|signout\|auth <名称>]` | 列出、添加、删除、重启 MCP 服务器，退出其登录或登录（打印需在浏览器打开的 OAuth 页面） |
 | `/plugin add\|remove\|ls …` | 对本配置文件运行包管理操作；重启后生效 |
 | `/feedback [up\|down [备注]\|clear]`、`/quote [n]` | 给最近的回答打分；把之前的消息引用到输入框 |
 | `/export log [文件]` | 把原始会话日志保存为 JSON 行 |
 | `/web <url>`、`/search <查询>` | 以文本获取网页；搜索网页（使用已配置的 web 提供方） |
 | `/shell` | 在工作目录打开交互式 shell；`exit` 返回应用 |
+| `/skills [名称]` | 列出模型可加载的技能，或查看某个技能 |
+| `/deliverables` | 列出模型在本会话中提交的文件；用 `/open` 预览其中一个 |
+| `/ref [搜索词]` | 选择另一个会话并插入 `@` 引用，让模型获得它的只读快照 |
 | `/status`、`/plugins` | 显示模型、推理强度、权限、目录和密钥状态；列出已加载的插件（用 `dsh plugin` 修改） |
 | `/clear`、`/session`、`/interrupt`、`/exit` | 清屏、打印会话 id、中断、退出 |
 

@@ -94,6 +94,8 @@ export interface McpRow {
   readonly name: string
   readonly configured: boolean
   readonly status: { readonly state: string } & Readonly<Record<string, unknown>>
+  /** Latest explicit sign-in attempt of an OAuth server. */
+  readonly authorization?: { readonly phase: string; readonly authorizationUrl?: string; readonly lastError?: string }
 }
 
 /** The part of the MCP manager these commands use. */
@@ -101,6 +103,8 @@ export interface McpPort {
   list(): readonly McpRow[]
   restart(name: string): Promise<void>
   signOut(name: string): Promise<void>
+  /** Start an OAuth sign-in; the attempt is then visible through `list()`. */
+  startAuthorization(name: string): Promise<unknown>
 }
 
 /**
@@ -110,7 +114,15 @@ export interface McpPort {
  */
 export function formatMcp(rows: readonly McpRow[]): string[] {
   if (rows.length === 0) return ['No MCP servers. Add one with /mcp add <name> <command> [args…] or /mcp add <name> <https-url>.']
-  return rows.map(row => `${row.name.padEnd(24)}${row.status.state}${row.configured ? '' : '  (removed)'}`)
+  return rows.flatMap((row) => {
+    const head = `${row.name.padEnd(24)}${row.status.state}${row.configured ? '' : '  (removed)'}`
+    const auth = row.authorization
+    if (auth === undefined) return [head]
+    const lines = [`${head}  sign-in: ${auth.phase}`]
+    if (auth.authorizationUrl !== undefined && auth.phase === 'waiting-browser') lines.push(`  open in a browser: ${auth.authorizationUrl}`)
+    if (auth.lastError !== undefined) lines.push(`  ${auth.lastError}`)
+    return lines
+  })
 }
 
 /** Usage line for `/mcp`. */
@@ -129,6 +141,33 @@ export function mcpEntry(words: readonly string[]): Record<string, unknown> {
   return { transport: 'stdio', command: first, args }
 }
 
+/** How long `/mcp auth` waits for the sign-in page address before reporting the state it has. */
+const AUTH_URL_WAIT_MS = 15_000
+
+/**
+ * Start an OAuth sign-in and report the page to open. The callback is handled by the manager while the TUI runs, so
+ * `/mcp` shows the outcome once the browser step finishes.
+ * @param manager - the MCP manager.
+ * @param name - the server to sign in to.
+ * @returns the lines to show.
+ */
+async function authorize(manager: McpPort, name: string): Promise<string[]> {
+  await manager.startAuthorization(name)
+  const deadline = Date.now() + AUTH_URL_WAIT_MS
+  for (;;) {
+    const row = manager.list().find(entry => entry.name === name)
+    const auth = row?.authorization
+    if (auth?.phase === 'waiting-browser' && auth.authorizationUrl !== undefined) {
+      return [`Open this page in a browser to sign in to ${name}:`, auth.authorizationUrl, 'Run /mcp to see when it finishes.']
+    }
+    if (auth !== undefined && (auth.phase === 'failed' || auth.phase === 'authorized' || auth.phase === 'cancelled')) {
+      return [`Sign-in to ${name}: ${auth.phase}${auth.lastError === undefined ? '' : ` (${auth.lastError})`}`]
+    }
+    if (Date.now() > deadline) return [`Sign-in to ${name} is ${auth?.phase ?? 'not started'}. Run /mcp to follow it.`]
+    await new Promise<void>((resolve) => { setTimeout(resolve, 200) })
+  }
+}
+
 /**
  * Run one `/mcp` line.
  * @param manager - the MCP manager.
@@ -143,6 +182,7 @@ export async function runMcp(manager: McpPort, settings: SettingsPort | undefine
   if (name === undefined) throw new Error(MCP_USAGE)
   if (verb === 'restart') { await manager.restart(name); return [`Restarted ${name}.`] }
   if (verb === 'signout') { await manager.signOut(name); return [`Signed out of ${name}.`] }
+  if (verb === 'auth') return authorize(manager, name)
   if (verb !== 'add' && verb !== 'rm') throw new Error(MCP_USAGE)
   if (settings === undefined) throw new Error('settings are not composed in this profile')
   const entry = settings.describe({ redactSecrets: true }).find(row => row.ns === 'mcp-manager')

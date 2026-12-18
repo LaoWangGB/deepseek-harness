@@ -87,6 +87,18 @@
       "path": "../../attachment/attachment"
     },
     {
+      "path": "../../context/session-reference"
+    },
+    {
+      "path": "../../skill/skill"
+    },
+    {
+      "path": "../../deliverables/tool-present"
+    },
+    {
+      "path": "../../deliverables/deliverable-file-references"
+    },
+    {
       "path": "../../deliverables/workspace-changes"
     },
     {

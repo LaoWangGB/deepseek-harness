@@ -43,7 +43,7 @@ describe('runSettings', () => {
 })
 
 describe('MCP', () => {
-  const manager = { list: () => [{ name: 'fs', configured: true, status: { state: 'ready' } }], restart: vi.fn(async () => {}), signOut: vi.fn(async () => {}) }
+  const manager = { list: () => [{ name: 'fs', configured: true, status: { state: 'ready' } }], restart: vi.fn(async () => {}), signOut: vi.fn(async () => {}), startAuthorization: vi.fn(async () => {}) }
 
   it('lists, restarts, and signs out servers', async () => {
     expect(formatMcp([])[0]).toContain('No MCP servers')
@@ -51,6 +51,17 @@ describe('MCP', () => {
     expect(await runMcp(manager, undefined, 'restart fs')).toEqual(['Restarted fs.'])
     expect(manager.restart).toHaveBeenCalledWith('fs')
     expect(await runMcp(manager, undefined, 'signout fs')).toEqual(['Signed out of fs.'])
+  })
+
+  it('starts an OAuth sign-in and reports the page to open', async () => {
+    const auth = { phase: 'waiting-browser', authorizationUrl: 'https://auth.test/x' }
+    const oauth = { ...manager, list: () => [{ name: 'gh', configured: true, status: { state: 'needs-auth' }, authorization: auth }] }
+    expect(await runMcp(oauth, undefined, 'auth gh')).toEqual([
+      'Open this page in a browser to sign in to gh:', 'https://auth.test/x', 'Run /mcp to see when it finishes.'])
+    expect(oauth.startAuthorization).toHaveBeenCalledWith('gh')
+    expect(formatMcp(oauth.list()).join('\n')).toContain('open in a browser: https://auth.test/x')
+    const failed = { ...manager, list: () => [{ name: 'gh', configured: true, status: { state: 'failed' }, authorization: { phase: 'failed', lastError: 'denied' } }] }
+    expect(await runMcp(failed, undefined, 'auth gh')).toEqual(['Sign-in to gh: failed (denied)'])
   })
 
   it('builds stdio and URL entries and writes them through Settings', async () => {

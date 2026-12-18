@@ -61,6 +61,11 @@ import type {} from '@deepseek-ai/dsh-web'
 import { formatPage, formatSearch } from './web.ts'
 import { runMcp, runSettings } from './settings.ts'
 import { listDirectory, previewFile } from './files.ts'
+import { formatDeliverables, formatSkills, refLabel, type DeliveryRow } from './context.ts'
+import { formatSessionReferenceMention } from '@deepseek-ai/dsh-session-reference/grammar'
+import type {} from '@deepseek-ai/dsh-session-reference'
+import type {} from '@deepseek-ai/dsh-skill'
+import type {} from '@deepseek-ai/dsh-tool-present/types'
 import { formatChangeList, formatDiff, formatOutline, isStats, outlineTurns, formatStats, formatTeam, formatTrajectory, type TrajectoryEvent } from './panels.ts'
 import { parseScheduleAdd, titleOf } from './schedule-args.ts'
 import { afterLatestTurn, beforeTurn, rewindPoints } from './fork.ts'
@@ -492,6 +497,32 @@ async function run(ctx: Context, config: Config, exit: (code: number) => void): 
       const settings = ctx.get('settings')
       if (settings === undefined) throw new Error('settings are not composed in this profile')
       return runSettings(settings, line)
+    },
+    skills: async (name) => {
+      const skills = ctx.get('skills')
+      if (skills === undefined) throw new Error('skills are not composed in this profile')
+      return formatSkills(await skills.list({ cwd, scope: live() }), name)
+    },
+    deliverables: () => {
+      const rows: DeliveryRow[] = live().session.snapshotEvents().flatMap(event => event.type === 'deliverables/presented'
+        ? [{ turn: event.data.turn, files: event.data.files }] : [])
+      return formatDeliverables(rows)
+    },
+    pickReference: async (query) => {
+      const resolver = ctx.get('sessionReferenceResolver')
+      if (resolver === undefined) throw new Error('Session references are not composed in this profile')
+      const found = await resolver.listCandidates(live(), query, 30)
+      if (found.length === 0) { controller.notice('No other Sessions match.'); return }
+      controller.setPicker({
+        title: 'Cite a Session',
+        items: found.map(candidate => ({ ...refLabel(candidate), value: candidate.sessionId })),
+        onPick: (id) => {
+          const chosen = found.find(candidate => candidate.sessionId === id)
+          if (chosen === undefined) return
+          const mention = formatSessionReferenceMention({ sessionId: chosen.sessionId, label: chosen.displayTitle ?? chosen.label })
+          controller.setDraft(`${mention} `)
+        },
+      })
     },
     mcp: async (line) => {
       const manager = ctx.get('mcpManager')
